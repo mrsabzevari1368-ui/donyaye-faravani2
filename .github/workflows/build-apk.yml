@@ -18,19 +18,36 @@ jobs:
       - name: Checkout source
         uses: actions/checkout@v4
 
-      - name: Set up Java 17
+      - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Extract project ZIP
+      - name: Extract project
         run: |
-          unzip -o project.zip -d .
-          echo "Project extracted successfully"
-          find . -maxdepth 3 -type f | head -80
+          mkdir extracted
+          unzip -o project.zip -d extracted
+          echo "ZIP CONTENTS:"
+          find extracted -maxdepth 4 -type f | head -100
 
-      - name: Check Gradle files
+          if [ -f extracted/settings.gradle ]; then
+            cp -a extracted/. .
+          elif [ -f extracted/project/settings.gradle ]; then
+            cp -a extracted/project/. .
+          elif [ -f extracted/inspect/settings.gradle ]; then
+            cp -a extracted/inspect/. .
+          else
+            FOUND=$(find extracted -name settings.gradle -type f | head -1)
+            if [ -z "$FOUND" ]; then
+              echo "ERROR: settings.gradle not found"
+              exit 1
+            fi
+            ROOT=$(dirname "$FOUND")
+            cp -a "$ROOT"/. .
+          fi
+
+      - name: Verify project
         run: |
           test -f settings.gradle
           test -f build.gradle
@@ -59,4 +76,3 @@ jobs:
           name: donya-faravani-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
-          retention-days: 14
