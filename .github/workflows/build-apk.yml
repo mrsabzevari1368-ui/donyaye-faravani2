@@ -1,3 +1,4 @@
+
 name: Build Donyae Faravani APK
 
 on:
@@ -23,6 +24,11 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Check project ZIP
+        run: |
+          test -f project.zip
+          test -f donyae-faravani-branding.zip
+
       - name: Extract project ZIP
         run: |
           unzip -o project.zip -d .
@@ -30,10 +36,18 @@ jobs:
           test -f build.gradle
           test -f app/build.gradle
 
+      - name: Apply new app branding
+        run: |
+          unzip -o donyae-faravani-branding.zip -d .
+
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
         with:
           accept-android-sdk-licenses: true
+
+      - name: Accept Android SDK licenses
+        run: |
+          yes | sdkmanager --licenses || true
 
       - name: Install Android SDK packages
         run: |
@@ -44,8 +58,9 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Build APK
-        run: gradle --no-daemon assembleDebug
+      - name: Build debug APK
+        run: |
+          gradle --no-daemon assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
