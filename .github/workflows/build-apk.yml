@@ -35,7 +35,7 @@ jobs:
           gradle-version: '8.9'
 
       - name: Extract project ZIP
-        run: unzip -q project.zip -d source
+        run: unzip -q .github/project.zip -d source
 
       - name: Build debug APK
         run: gradle --no-daemon -p source/donyaye-faravani assembleDebug
