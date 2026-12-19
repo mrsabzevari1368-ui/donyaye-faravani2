@@ -1,3 +1,4 @@
+
 require('dotenv').config();
 const express = require('express');
 const helmet = require('helmet');
@@ -15,249 +16,913 @@ const path = require('path');
 const required = ['DATABASE_URL', 'JWT_SECRET', 'ADMIN_BOOTSTRAP_KEY'];
 for (const key of required) if (!process.env[key]) throw new Error(`Missing required environment variable: ${key}`);
 if (process.env.JWT_SECRET.length < 32) throw new Error('JWT_SECRET must be at least 32 characters');
-const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: process.env.DATABASE_URL.includes('localhost') ? false : { rejectUnauthorized: true } });
+
+const pool = new Pool({
+  connectionString: process.env.DATABASE_URL,
+  ssl: process.env.DATABASE_URL.includes('localhost')
+    ? false
+    : { rejectUnauthorized: false }
+});
+
 const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
 app.use(helmet());
+
 const origins = (process.env.CORS_ORIGINS || '').split(',').map(x => x.trim()).filter(Boolean);
-app.use(cors({ origin: origins.length ? origins : ['https://appassets.androidplatform.net'], methods: ['GET','POST','PUT','PATCH','DELETE'], allowedHeaders: ['Content-Type','Authorization'] }));
+app.use(cors({
+  origin: origins.length ? origins : ['https://appassets.androidplatform.net'],
+  methods: ['GET','POST','PUT','PATCH','DELETE'],
+  allowedHeaders: ['Content-Type','Authorization']
+}));
+
 app.use(express.json({ limit: '32kb' }));
-app.use('/api/', rateLimit({ windowMs: 15 * 60 * 1000, limit: 180, standardHeaders: 'draft-7', legacyHeaders: false }));
-const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 12, standardHeaders: 'draft-7', legacyHeaders: false, message: { error: 'تعداد تلاش‌ها زیاد است؛ کمی بعد دوباره تلاش کنید.' } });
-const aiLimiter = rateLimit({ windowMs: 60 * 1000, limit: 10, standardHeaders: 'draft-7', legacyHeaders: false });
+app.use('/api/', rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 180,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false
+}));
+
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 12,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { error: 'تعداد تلاش‌ها زیاد است؛ کمی بعد دوباره تلاش کنید.' }
+});
+
+const aiLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 10,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false
+});
 
 async function initDb() {
   await pool.query(`CREATE TABLE IF NOT EXISTS users (
-    id BIGSERIAL PRIMARY KEY, email TEXT UNIQUE, password_hash TEXT, phone TEXT,
-    email_verified BOOLEAN NOT NULL DEFAULT FALSE, phone_verified BOOLEAN NOT NULL DEFAULT FALSE,
-    display_name TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('user','admin')),
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), disabled BOOLEAN NOT NULL DEFAULT FALSE
+    id BIGSERIAL PRIMARY KEY,
+    email TEXT UNIQUE,
+    password_hash TEXT,
+    phone TEXT,
+    email_verified BOOLEAN NOT NULL DEFAULT FALSE,
+    phone_verified BOOLEAN NOT NULL DEFAULT FALSE,
+    display_name TEXT NOT NULL,
+    role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('user','admin')),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    disabled BOOLEAN NOT NULL DEFAULT FALSE
   )`);
+
   await pool.query(`ALTER TABLE users ALTER COLUMN email DROP NOT NULL`);
   await pool.query(`ALTER TABLE users ALTER COLUMN password_hash DROP NOT NULL`);
   await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS phone TEXT`);
   await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified BOOLEAN NOT NULL DEFAULT FALSE`);
   await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS phone_verified BOOLEAN NOT NULL DEFAULT FALSE`);
   await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS users_phone_unique ON users(phone) WHERE phone IS NOT NULL`);
-  await pool.query(`CREATE TABLE IF NOT EXISTS auth_otps (id BIGSERIAL PRIMARY KEY, email TEXT, code_hash TEXT NOT NULL, expires_at TIMESTAMPTZ NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
-  await pool.query(`CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value JSONB NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_by BIGINT REFERENCES users(id))`);
-  await pool.query(`CREATE TABLE IF NOT EXISTS user_state (user_id BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, state JSONB NOT NULL DEFAULT '{}'::jsonb, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
+
+  await pool.query(`CREATE TABLE IF NOT EXISTS auth_otps (
+    id BIGSERIAL PRIMARY KEY,
+    email TEXT,
+    code_hash TEXT NOT NULL,
+    expires_at TIMESTAMPTZ NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  )`);
+
+  await pool.query(`CREATE TABLE IF NOT EXISTS app_settings (
+    key TEXT PRIMARY KEY,
+    value JSONB NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_by BIGINT REFERENCES users(id)
+  )`);
+
+  await pool.query(`CREATE TABLE IF NOT EXISTS user_state (
+    user_id BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    state JSONB NOT NULL DEFAULT '{}'::jsonb,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  )`);
+
   await pool.query(`CREATE TABLE IF NOT EXISTS content (
-    id UUID PRIMARY KEY, original_name TEXT NOT NULL, stored_name TEXT NOT NULL,
-    mime_type TEXT NOT NULL, size_bytes BIGINT NOT NULL, uploaded_by BIGINT REFERENCES users(id),
+    id UUID PRIMARY KEY,
+    original_name TEXT NOT NULL,
+    stored_name TEXT NOT NULL,
+    mime_type TEXT NOT NULL,
+    size_bytes BIGINT NOT NULL,
+    uploaded_by BIGINT REFERENCES users(id),
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   )`);
 }
-function signToken(user) { return jwt.sign({ sub: String(user.id), role: user.role }, process.env.JWT_SECRET, { expiresIn: '7d', issuer: 'donyae-faravani' }); }
-async function requireAuth(req,res,next) {
-  try {
-    const h = req.headers.authorization || ''; if (!h.startsWith('Bearer ')) return res.status(401).json({error:'ابتدا وارد حساب شوید.'});
-    const payload = jwt.verify(h.slice(7), process.env.JWT_SECRET, { issuer:'donyae-faravani' });
-    const r = await pool.query('SELECT id,email,display_name,role,disabled FROM users WHERE id=$1', [payload.sub]);
-    if (!r.rowCount || r.rows[0].disabled) return res.status(401).json({error:'حساب معتبر نیست.'});
-    req.user = r.rows[0]; next();
-  } catch (_) { return res.status(401).json({error:'نشست نامعتبر یا منقضی شده است.'}); }
-}
-function requireAdmin(req,res,next) { if (!req.user || req.user.role !== 'admin') return res.status(403).json({error:'دسترسی مدیر لازم است.'}); next(); }
-function cleanEmail(v) { return String(v || '').trim().toLowerCase(); }
-function validPassword(v) { return typeof v === 'string' && v.length >= 8 && v.length <= 128; }
 
-app.get('/health', (req,res) => res.json({status:'ok', service:'donyae-faravani-api'}));
-app.post('/api/auth/register', authLimiter, async (req,res) => {
+function signToken(user) {
+  return jwt.sign(
+    { sub: String(user.id), role: user.role },
+    process.env.JWT_SECRET,
+    { expiresIn: '7d', issuer: 'donyae-faravani' }
+  );
+}
+
+async function requireAuth(req, res, next) {
   try {
-    const email = cleanEmail(req.body.email); const password = req.body.password;
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !validPassword(password)) return res.status(400).json({error:'ایمیل معتبر و رمز ۸ تا ۱۲۸ نویسه‌ای لازم است.'});
-    const name = String(req.body.name || email.split('@')[0]).trim().slice(0,60) || 'کاربر';
+    const h = req.headers.authorization || '';
+
+    if (!h.startsWith('Bearer ')) {
+      return res.status(401).json({ error: 'ابتدا وارد حساب شوید.' });
+    }
+
+    const payload = jwt.verify(
+      h.slice(7),
+      process.env.JWT_SECRET,
+      { issuer: 'donyae-faravani' }
+    );
+
+    const r = await pool.query(
+      'SELECT id,email,display_name,role,disabled FROM users WHERE id=$1',
+      [payload.sub]
+    );
+
+    if (!r.rowCount || r.rows[0].disabled) {
+      return res.status(401).json({ error: 'حساب معتبر نیست.' });
+    }
+
+    req.user = r.rows[0];
+    next();
+
+  } catch (_) {
+    return res.status(401).json({ error: 'نشست نامعتبر یا منقضی شده است.' });
+  }
+}
+
+function requireAdmin(req, res, next) {
+  if (!req.user || req.user.role !== 'admin') {
+    return res.status(403).json({ error: 'دسترسی مدیر لازم است.' });
+  }
+  next();
+}
+
+function cleanEmail(v) {
+  return String(v || '').trim().toLowerCase();
+}
+
+function validPassword(v) {
+  return typeof v === 'string' && v.length >= 8 && v.length <= 128;
+}
+
+app.get('/health', (req, res) => {
+  res.json({ status: 'ok', service: 'donyae-faravani-api' });
+});
+
+app.post('/api/auth/register', authLimiter, async (req, res) => {
+  try {
+    const email = cleanEmail(req.body.email);
+    const password = req.body.password;
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !validPassword(password)) {
+      return res.status(400).json({ error: 'ایمیل معتبر و رمز ۸ تا ۱۲۸ نویسه‌ای لازم است.' });
+    }
+
+    const name = String(req.body.name || email.split('@')[0]).trim().slice(0, 60) || 'کاربر';
     const hash = await bcrypt.hash(password, 12);
-    const r = await pool.query('INSERT INTO users(email,password_hash,display_name) VALUES($1,$2,$3) RETURNING id,email,display_name,role', [email,hash,name]);
-    const u = r.rows[0]; res.status(201).json({data:{token:signToken(u),name:u.display_name,role:u.role,email:u.email}});
-  } catch (e) { if (e.code === '23505') return res.status(409).json({error:'این ایمیل قبلاً ثبت شده است.'}); console.error(e); res.status(500).json({error:'ثبت‌نام انجام نشد.'}); }
-});
-app.post('/api/auth/login', authLimiter, async (req,res) => {
-  try {
-    const email = cleanEmail(req.body.email); const r = await pool.query('SELECT * FROM users WHERE email=$1', [email]);
-    const u = r.rows[0]; if (!u || u.disabled || !(await bcrypt.compare(String(req.body.password || ''),u.password_hash))) return res.status(401).json({error:'ایمیل یا رمز عبور اشتباه است.'});
-    res.json({data:{token:signToken(u),name:u.display_name,role:u.role,email:u.email}});
-  } catch(e) { console.error(e); res.status(500).json({error:'ورود انجام نشد.'}); }
-});
-// Passwordless OTP: email via SMTP; SMS via Twilio Verify. Credentials stay on the server.
-function otpHash(code) { return crypto.createHmac('sha256', process.env.JWT_SECRET).update(String(code)).digest('hex'); }
-function mailer() {
-  if (!process.env.SMTP_HOST || !process.env.SMTP_USER || !process.env.SMTP_PASS) return null;
-  return nodemailer.createTransport({host:process.env.SMTP_HOST,port:Number(process.env.SMTP_PORT||587),secure:String(process.env.SMTP_SECURE||'false')==='true',auth:{user:process.env.SMTP_USER,pass:process.env.SMTP_PASS}});
-}
-async function sendSmsOtp(phone) {
-  const {TWILIO_ACCOUNT_SID:sid,TWILIO_AUTH_TOKEN:token,TWILIO_VERIFY_SERVICE_SID:service}=process.env;
-  if(!sid||!token||!service) throw new Error('SMS provider is not configured');
-  const auth=Buffer.from(`${sid}:${token}`).toString('base64');
-  const body=new URLSearchParams({To:phone,Channel:'sms'});
-  const r=await fetch(`https://verify.twilio.com/v2/Services/${service}/Verifications`,{method:'POST',headers:{Authorization:`Basic ${auth}`,'Content-Type':'application/x-www-form-urlencoded'},body});
-  if(!r.ok) throw new Error('SMS provider rejected request');
-}
-async function checkSmsOtp(phone,code) {
-  const {TWILIO_ACCOUNT_SID:sid,TWILIO_AUTH_TOKEN:token,TWILIO_VERIFY_SERVICE_SID:service}=process.env;
-  const auth=Buffer.from(`${sid}:${token}`).toString('base64');
-  const body=new URLSearchParams({To:phone,Code:code});
-  const r=await fetch(`https://verify.twilio.com/v2/Services/${service}/VerificationCheck`,{method:'POST',headers:{Authorization:`Basic ${auth}`,'Content-Type':'application/x-www-form-urlencoded'},body});
-  if(!r.ok) return false; const j=await r.json(); return j.status==='approved';
-}
-app.post('/api/auth/request-otp', authLimiter, async (req,res)=>{
-  try {
-    const channel=String(req.body.channel||'email');
-    if(channel==='email') {
-      const email=cleanEmail(req.body.email);
-      if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({error:'ایمیل معتبر وارد کنید.'});
-      const transport=mailer(); if(!transport) return res.status(503).json({error:'ارسال ایمیل هنوز در تنظیمات سرور فعال نشده است.'});
-      const code=String(crypto.randomInt(100000,1000000));
-      await pool.query('DELETE FROM auth_otps WHERE email=$1',[email]);
-      await pool.query('INSERT INTO auth_otps(email,code_hash,expires_at) VALUES($1,$2,NOW()+INTERVAL \'10 minutes\')',[email,otpHash(code)]);
-      await transport.sendMail({from:process.env.SMTP_FROM||process.env.SMTP_USER,to:email,subject:'کد ورود دنیای فراوانی',text:`کد ورود شما: ${code}\nاین کد تا ۱۰ دقیقه معتبر است.`});
-      return res.json({message:'کد تأیید به ایمیل شما ارسال شد.'});
-    }
-    if(channel==='sms') {
-      const phone=String(req.body.phone||'').trim();
-      if(!/^\+[1-9]\d{7,14}$/.test(phone)) return res.status(400).json({error:'شماره را با پیش‌شماره کشور و قالب +98912... وارد کنید.'});
-      await sendSmsOtp(phone); return res.json({message:'کد پیامکی ارسال شد.'});
-    }
-    return res.status(400).json({error:'روش ارسال نامعتبر است.'});
-  } catch(e) { console.error('OTP request:',e.message); res.status(503).json({error:'ارسال کد ممکن نشد؛ تنظیمات سرویس ایمیل یا پیامک سرور را بررسی کنید.'}); }
-});
-app.post('/api/auth/verify-otp', authLimiter, async (req,res)=>{
-  try {
-    const channel=String(req.body.channel||'email'), code=String(req.body.code||'').trim();
-    if(!/^\d{6}$/.test(code)) return res.status(400).json({error:'کد شش‌رقمی معتبر وارد کنید.'});
-    let identity, field;
-    if(channel==='email') {
-      identity=cleanEmail(req.body.email); field='email';
-      const q=await pool.query('SELECT * FROM auth_otps WHERE email=$1 AND expires_at>NOW() ORDER BY created_at DESC LIMIT 1',[identity]);
-      if(!q.rowCount || q.rows[0].attempts>=5 || !crypto.timingSafeEqual(Buffer.from(q.rows[0].code_hash),Buffer.from(otpHash(code)))) {
-        if(q.rowCount) await pool.query('UPDATE auth_otps SET attempts=attempts+1 WHERE id=$1',[q.rows[0].id]);
-        return res.status(401).json({error:'کد نادرست یا منقضی شده است.'});
+
+    const r = await pool.query(
+      'INSERT INTO users(email,password_hash,display_name) VALUES($1,$2,$3) RETURNING id,email,display_name,role',
+      [email, hash, name]
+    );
+
+    const u = r.rows[0];
+
+    res.status(201).json({
+      data: {
+        token: signToken(u),
+        name: u.display_name,
+        role: u.role,
+        email: u.email
       }
-      await pool.query('DELETE FROM auth_otps WHERE email=$1',[identity]);
-    } else if(channel==='sms') {
-      identity=String(req.body.phone||'').trim(); field='phone';
-      if(!await checkSmsOtp(identity,code)) return res.status(401).json({error:'کد پیامکی نادرست یا منقضی شده است.'});
-    } else return res.status(400).json({error:'روش ورود نامعتبر است.'});
-    let q=await pool.query(`SELECT id,email,phone,display_name,role,disabled FROM users WHERE ${field}=$1`,[identity]);
-    let u=q.rows[0];
-    if(!u) {
-      const email=field==='email'?identity:null, phone=field==='phone'?identity:null;
-      const name=String(req.body.name|| (email?email.split('@')[0]:'کاربر')).trim().slice(0,60)||'کاربر';
-      q=await pool.query('INSERT INTO users(email,phone,email_verified,phone_verified,display_name,role) VALUES($1,$2,$3,$4,$5,\'user\') RETURNING id,email,phone,display_name,role,disabled',[email,phone,field==='email',field==='phone',name]); u=q.rows[0];
-    } else {
-      if(u.disabled) return res.status(403).json({error:'این حساب غیرفعال شده است.'});
-      await pool.query(`UPDATE users SET ${field==='email'?'email_verified':'phone_verified'}=TRUE WHERE id=$1`,[u.id]);
+    });
+
+  } catch (e) {
+    if (e.code === '23505') {
+      return res.status(409).json({ error: 'این ایمیل قبلاً ثبت شده است.' });
     }
-    res.json({data:{token:signToken(u),name:u.display_name,role:u.role,email:u.email||'',phone:u.phone||''}});
-  } catch(e) { console.error('OTP verify:',e); res.status(500).json({error:'تأیید کد انجام نشد.'}); }
-});
-// Public remote configuration. Only non-secret, admin-approved values belong here.
-app.get('/api/config/public', async (req,res)=>{
-  const r=await pool.query("SELECT key,value FROM app_settings WHERE key LIKE 'public.%' ORDER BY key");
-  const data={}; for(const row of r.rows) data[row.key.slice(7)]=row.value; res.json({data});
-});
-app.get('/api/admin/settings', requireAuth, requireAdmin, async (req,res)=>{const r=await pool.query('SELECT key,value,updated_at FROM app_settings ORDER BY key');res.json({data:r.rows});});
-app.put('/api/admin/settings/:key', requireAuth, requireAdmin, async (req,res)=>{
-  const key=String(req.params.key||'').trim(); if(!/^(public\.|feature\.|content\.)[a-zA-Z0-9_.-]{1,90}$/.test(key)) return res.status(400).json({error:'کلید تنظیمات نامعتبر است.'});
-  const raw=JSON.stringify(req.body.value); if(raw.length>20000) return res.status(413).json({error:'حجم مقدار بیش از حد مجاز است.'});
-  const r=await pool.query('INSERT INTO app_settings(key,value,updated_by) VALUES($1,$2::jsonb,$3) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value,updated_at=NOW(),updated_by=EXCLUDED.updated_by RETURNING key,value,updated_at',[key,raw,req.user.id]);res.json({data:r.rows[0]});
-});
-app.post('/api/admin/users', requireAuth, requireAdmin, async (req,res)=>{
-  try {
-    const email=cleanEmail(req.body.email), password=req.body.password;
-    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||!validPassword(password)) return res.status(400).json({error:'ایمیل معتبر و رمز حداقل ۸ نویسه‌ای لازم است.'});
-    const name=String(req.body.display_name||req.body.name||'کاربر').trim().slice(0,60)||'کاربر';
-    const hash=await bcrypt.hash(password,12);
-    const r=await pool.query("INSERT INTO users(email,password_hash,display_name,role) VALUES($1,$2,$3,'user') RETURNING id,email,display_name,role,disabled,created_at",[email,hash,name]);
-    res.status(201).json({data:r.rows[0]});
-  } catch(e) { if(e.code==='23505') return res.status(409).json({error:'این ایمیل قبلاً ثبت شده است.'}); console.error(e); res.status(500).json({error:'ساخت کاربر انجام نشد.'}); }
-});
-app.patch('/api/admin/users/:id', requireAuth, requireAdmin, async (req,res)=>{
-  try {
-    const id=Number(req.params.id); if(!Number.isSafeInteger(id)||id<1) return res.status(400).json({error:'شناسه نامعتبر است.'});
-    const current=await pool.query('SELECT id,role FROM users WHERE id=$1',[id]); if(!current.rowCount) return res.status(404).json({error:'کاربر پیدا نشد.'});
-    if(current.rows[0].role==='admin') return res.status(403).json({error:'ویرایش یا غیرفعال‌کردن حساب مدیر از این بخش مجاز نیست.'});
-    const name=req.body.display_name===undefined?null:String(req.body.display_name).trim().slice(0,60);
-    const disabled=req.body.disabled;
-    if(name===null && typeof disabled!=='boolean') return res.status(400).json({error:'تغییری برای ذخیره ارسال نشده است.'});
-    const r=await pool.query('UPDATE users SET display_name=COALESCE($2,display_name), disabled=COALESCE($3,disabled) WHERE id=$1 RETURNING id,email,display_name,role,disabled,created_at',[id,name,typeof disabled==='boolean'?disabled:null]);
-    res.json({data:r.rows[0]});
-  } catch(e){console.error(e);res.status(500).json({error:'ویرایش کاربر انجام نشد.'});}
-});
-app.delete('/api/admin/users/:id', requireAuth, requireAdmin, async (req,res)=>{
-  const id=Number(req.params.id); if(!Number.isSafeInteger(id)||id<1) return res.status(400).json({error:'شناسه نامعتبر است.'});
-  const r=await pool.query("DELETE FROM users WHERE id=$1 AND role='user' RETURNING id",[id]);
-  if(!r.rowCount) return res.status(404).json({error:'کاربر عادی پیدا نشد؛ حساب مدیر از این مسیر حذف نمی‌شود.'});
-  res.json({ok:true});
+
+    console.error(e);
+    res.status(500).json({ error: 'ثبت‌نام انجام نشد.' });
+  }
 });
 
-// One-time admin creation. Keep ADMIN_BOOTSTRAP_KEY secret; never put it in the Android app.
-app.post('/api/admin/bootstrap', authLimiter, async (req,res) => {
+app.post('/api/auth/login', authLimiter, async (req, res) => {
   try {
-    const supplied=Buffer.from(String(req.body.setupKey || '')); const expected=Buffer.from(process.env.ADMIN_BOOTSTRAP_KEY);
-    if (supplied.length !== expected.length || !crypto.timingSafeEqual(supplied, expected)) return res.status(403).json({error:'کلید راه‌اندازی مدیر نادرست است.'});
-    const email=cleanEmail(req.body.email), password=req.body.password, name=String(req.body.name||'مدیر').slice(0,60);
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !validPassword(password)) return res.status(400).json({error:'ایمیل و رمز معتبر وارد کنید.'});
-    const existing=await pool.query("SELECT 1 FROM users WHERE role='admin' LIMIT 1");
-    if(existing.rowCount) return res.status(409).json({error:'حساب مدیر قبلاً راه‌اندازی شده است؛ از فرم ورود مدیر استفاده کنید.'});
-    const hash=await bcrypt.hash(password,12);
-    const r=await pool.query(`INSERT INTO users(email,password_hash,display_name,role) VALUES($1,$2,$3,'admin') RETURNING id,email,display_name,role`,[email,hash,name]);
-    res.status(201).json({data:{email:r.rows[0].email,role:r.rows[0].role}});
-  } catch(e) { console.error(e); res.status(500).json({error:'ساخت مدیر انجام نشد.'}); }
-});
-app.get('/api/admin/users', requireAuth, requireAdmin, async (req,res) => {
-  const r=await pool.query('SELECT id,email,phone,display_name,role,disabled,created_at FROM users ORDER BY created_at DESC LIMIT 500'); res.json({data:r.rows});
+    const email = cleanEmail(req.body.email);
+    const r = await pool.query('SELECT * FROM users WHERE email=$1', [email]);
+
+    const u = r.rows[0];
+
+    if (!u || u.disabled || !(await bcrypt.compare(String(req.body.password || ''), u.password_hash))) {
+      return res.status(401).json({ error: 'ایمیل یا رمز عبور اشتباه است.' });
+    }
+
+    res.json({
+      data: {
+        token: signToken(u),
+        name: u.display_name,
+        role: u.role,
+        email: u.email
+      }
+    });
+
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ error: 'ورود انجام نشد.' });
+  }
 });
 
-// Per-account app data sync. The Android app also keeps a local copy for offline use.
-app.get('/api/user/state', requireAuth, async (req,res)=>{
-  try { const r=await pool.query('SELECT state,updated_at FROM user_state WHERE user_id=$1',[req.user.id]); res.json({data:r.rowCount?r.rows[0]:{state:{},updated_at:null}}); }
-  catch(e){ console.error(e); res.status(500).json({error:'دریافت اطلاعات حساب انجام نشد.'}); }
-});
-app.put('/api/user/state', requireAuth, async (req,res)=>{
-  try { const raw=JSON.stringify(req.body.state||{}); if(raw.length>500000) return res.status(413).json({error:'حجم اطلاعات بیش از حد مجاز است.'});
-    const r=await pool.query('INSERT INTO user_state(user_id,state) VALUES($1,$2::jsonb) ON CONFLICT(user_id) DO UPDATE SET state=EXCLUDED.state,updated_at=NOW() RETURNING updated_at',[req.user.id,raw]); res.json({ok:true,updated_at:r.rows[0].updated_at});
-  } catch(e){ console.error(e); res.status(500).json({error:'ذخیره اطلاعات حساب انجام نشد.'}); }
+// Passwordless OTP: email via SMTP; SMS via Twilio Verify.
+
+function otpHash(code) {
+  return crypto.createHmac('sha256', process.env.JWT_SECRET)
+    .update(String(code))
+    .digest('hex');
+}
+
+function mailer() {
+  if (!process.env.SMTP_HOST || !process.env.SMTP_USER || !process.env.SMTP_PASS) {
+    return null;
+  }
+
+  return nodemailer.createTransport({
+    host: process.env.SMTP_HOST,
+    port: Number(process.env.SMTP_PORT || 587),
+    secure: String(process.env.SMTP_SECURE || 'false') === 'true',
+    auth: {
+      user: process.env.SMTP_USER,
+      pass: process.env.SMTP_PASS
+    }
+  });
+}
+
+async function sendSmsOtp(phone) {
+  const {
+    TWILIO_ACCOUNT_SID: sid,
+    TWILIO_AUTH_TOKEN: token,
+    TWILIO_VERIFY_SERVICE_SID: service
+  } = process.env;
+
+  if (!sid || !token || !service) {
+    throw new Error('SMS provider is not configured');
+  }
+
+  const auth = Buffer.from(`${sid}:${token}`).toString('base64');
+  const body = new URLSearchParams({ To: phone, Channel: 'sms' });
+
+  const r = await fetch(
+    `https://verify.twilio.com/v2/Services/${service}/Verifications`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Basic ${auth}`,
+        'Content-Type': 'application/x-www-form-urlencoded'
+      },
+      body
+    }
+  );
+
+  if (!r.ok) throw new Error('SMS provider rejected request');
+}
+
+async function checkSmsOtp(phone, code) {
+  const {
+    TWILIO_ACCOUNT_SID: sid,
+    TWILIO_AUTH_TOKEN: token,
+    TWILIO_VERIFY_SERVICE_SID: service
+  } = process.env;
+
+  const auth = Buffer.from(`${sid}:${token}`).toString('base64');
+  const body = new URLSearchParams({ To: phone, Code: code });
+
+  const r = await fetch(
+    `https://verify.twilio.com/v2/Services/${service}/VerificationCheck`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Basic ${auth}`,
+        'Content-Type': 'application/x-www-form-urlencoded'
+      },
+      body
+    }
+  );
+
+  if (!r.ok) return false;
+
+  const j = await r.json();
+  return j.status === 'approved';
+}
+
+app.post('/api/auth/request-otp', authLimiter, async (req, res) => {
+  try {
+    const channel = String(req.body.channel || 'email');
+
+    if (channel === 'email') {
+      const email = cleanEmail(req.body.email);
+
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        return res.status(400).json({ error: 'ایمیل معتبر وارد کنید.' });
+      }
+
+      const transport = mailer();
+
+      if (!transport) {
+        return res.status(503).json({
+          error: 'ارسال ایمیل هنوز در تنظیمات سرور فعال نشده است.'
+        });
+      }
+
+      const code = String(crypto.randomInt(100000, 1000000));
+
+      await pool.query('DELETE FROM auth_otps WHERE email=$1', [email]);
+
+      await pool.query(
+        'INSERT INTO auth_otps(email,code_hash,expires_at) VALUES($1,$2,NOW()+INTERVAL \'10 minutes\')',
+        [email, otpHash(code)]
+      );
+
+      await transport.sendMail({
+        from: process.env.SMTP_FROM || process.env.SMTP_USER,
+        to: email,
+        subject: 'کد ورود دنیای فراوانی',
+        text: `کد ورود شما: ${code}\nاین کد تا ۱۰ دقیقه معتبر است.`
+      });
+
+      return res.json({ message: 'کد تأیید به ایمیل شما ارسال شد.' });
+    }
+
+    if (channel === 'sms') {
+      const phone = String(req.body.phone || '').trim();
+
+      if (!/^\+[1-9]\d{7,14}$/.test(phone)) {
+        return res.status(400).json({
+          error: 'شماره را با پیش‌شماره کشور و قالب +98912... وارد کنید.'
+        });
+      }
+
+      await sendSmsOtp(phone);
+      return res.json({ message: 'کد پیامکی ارسال شد.' });
+    }
+
+    return res.status(400).json({ error: 'روش ارسال نامعتبر است.' });
+
+  } catch (e) {
+    console.error('OTP request:', e.message);
+    res.status(503).json({
+      error: 'ارسال کد ممکن نشد؛ تنظیمات سرویس ایمیل یا پیامک سرور را بررسی کنید.'
+    });
+  }
 });
 
-app.post('/api/ai/chat', requireAuth, aiLimiter, async (req,res) => {
+app.post('/api/auth/verify-otp', authLimiter, async (req, res) => {
   try {
-    const message=String(req.body.message||'').trim();
-    if (!message || message.length>4000) return res.status(400).json({error:'پیام باید بین ۱ تا ۴۰۰۰ نویسه باشد.'});
-    if (!process.env.OPENAI_API_KEY) return res.status(503).json({error:'سرویس هوش مصنوعی هنوز در سرور پیکربندی نشده است.'});
-    const upstream=await fetch('https://api.openai.com/v1/chat/completions',{method:'POST',headers:{'Authorization':`Bearer ${process.env.OPENAI_API_KEY}`,'Content-Type':'application/json'},body:JSON.stringify({model:process.env.OPENAI_MODEL||'gpt-4.1-mini',messages:[{role:'system',content:'تو دستیار فارسی‌زبان برنامه دنیای فراوانی هستی. پاسخ‌ها مفید، محترمانه و ایمن باشند. درباره امور مالی وعده قطعی نده.'},{role:'user',content:message}],temperature:0.6,max_tokens:700})});
-    const data=await upstream.json(); if(!upstream.ok){console.error('AI provider error',upstream.status);return res.status(502).json({error:'سرویس هوش مصنوعی موقتاً پاسخ‌گو نیست.'});}
-    res.json({data:{answer:data.choices?.[0]?.message?.content||'پاسخی دریافت نشد.'}});
-  } catch(e) { console.error(e); res.status(502).json({error:'ارتباط با سرویس هوش مصنوعی برقرار نشد.'}); }
+    const channel = String(req.body.channel || 'email');
+    const code = String(req.body.code || '').trim();
+
+    if (!/^\d{6}$/.test(code)) {
+      return res.status(400).json({ error: 'کد شش‌رقمی معتبر وارد کنید.' });
+    }
+
+    let identity, field;
+
+    if (channel === 'email') {
+      identity = cleanEmail(req.body.email);
+      field = 'email';
+
+      const q = await pool.query(
+        'SELECT * FROM auth_otps WHERE email=$1 AND expires_at>NOW() ORDER BY created_at DESC LIMIT 1',
+        [identity]
+      );
+
+      if (!q.rowCount || q.rows[0].attempts >= 5 ||
+        !crypto.timingSafeEqual(
+          Buffer.from(q.rows[0].code_hash),
+          Buffer.from(otpHash(code))
+        )) {
+
+        if (q.rowCount) {
+          await pool.query(
+            'UPDATE auth_otps SET attempts=attempts+1 WHERE id=$1',
+            [q.rows[0].id]
+          );
+        }
+
+        return res.status(401).json({ error: 'کد نادرست یا منقضی شده است.' });
+      }
+
+      await pool.query('DELETE FROM auth_otps WHERE email=$1', [identity]);
+
+    } else if (channel === 'sms') {
+      identity = String(req.body.phone || '').trim();
+      field = 'phone';
+
+      if (!await checkSmsOtp(identity, code)) {
+        return res.status(401).json({ error: 'کد پیامکی نادرست یا منقضی شده است.' });
+      }
+
+    } else {
+      return res.status(400).json({ error: 'روش ورود نامعتبر است.' });
+    }
+
+    let q = await pool.query(
+      `SELECT id,email,phone,display_name,role,disabled FROM users WHERE ${field}=$1`,
+      [identity]
+    );
+
+    let u = q.rows[0];
+
+    if (!u) {
+      const email = field === 'email' ? identity : null;
+      const phone = field === 'phone' ? identity : null;
+
+      const name = String(
+        req.body.name || (email ? email.split('@')[0] : 'کاربر')
+      ).trim().slice(0, 60) || 'کاربر';
+
+      q = await pool.query(
+        'INSERT INTO users(email,phone,email_verified,phone_verified,display_name,role) VALUES($1,$2,$3,$4,$5,\'user\') RETURNING id,email,phone,display_name,role,disabled',
+        [email, phone, field === 'email', field === 'phone', name]
+      );
+
+      u = q.rows[0];
+
+    } else {
+      if (u.disabled) {
+        return res.status(403).json({ error: 'این حساب غیرفعال شده است.' });
+      }
+
+      await pool.query(
+        `UPDATE users SET ${field === 'email' ? 'email_verified' : 'phone_verified'}=TRUE WHERE id=$1`,
+        [u.id]
+      );
+    }
+
+    res.json({
+      data: {
+        token: signToken(u),
+        name: u.display_name,
+        role: u.role,
+        email: u.email || '',
+        phone: u.phone || ''
+      }
+    });
+
+  } catch (e) {
+    console.error('OTP verify:', e);
+    res.status(500).json({ error: 'تأیید کد انجام نشد.' });
+  }
 });
-const uploadDir=path.join(__dirname,'uploads'); fs.mkdirSync(uploadDir,{recursive:true});
-const storage=multer.diskStorage({destination:uploadDir,filename:(req,file,cb)=>cb(null,crypto.randomUUID())});
-const upload=multer({storage,limits:{fileSize:100*1024*1024},fileFilter:(req,file,cb)=>{
-  const ok=/^(application\/(pdf|epub\+zip|msword|vnd\.openxmlformats-officedocument\.wordprocessingml\.document)|text\/plain|audio\/|video\/|image\/)/.test(file.mimetype||''); cb(ok?null:new Error('نوع فایل پشتیبانی نمی‌شود.'),ok);
-}});
-app.post('/api/admin/content', requireAuth, requireAdmin, (req,res)=>upload.single('file')(req,res,async err=>{
-  if(err)return res.status(400).json({error:err.message||'بارگذاری فایل ناموفق بود.'});
-  if(!req.file)return res.status(400).json({error:'فایلی ارسال نشده است.'});
-  try{const id=crypto.randomUUID();const r=await pool.query('INSERT INTO content(id,original_name,stored_name,mime_type,size_bytes,uploaded_by) VALUES($1,$2,$3,$4,$5,$6) RETURNING id,original_name,mime_type,size_bytes,created_at',[id,path.basename(req.file.originalname).slice(0,180),req.file.filename,req.file.mimetype,req.file.size,req.user.id]);res.status(201).json({data:r.rows[0]});}
-  catch(e){fs.unlink(req.file.path,()=>{});console.error(e);res.status(500).json({error:'ثبت اطلاعات فایل ناموفق بود.'});}
-}));
-app.get('/api/admin/content', requireAuth, requireAdmin, async (req,res)=>{
-  const r=await pool.query('SELECT id,original_name,mime_type,size_bytes,created_at FROM content ORDER BY created_at DESC LIMIT 300'); res.json({data:r.rows});
+
+// Public remote configuration.
+app.get('/api/config/public', async (req, res) => {
+  const r = await pool.query(
+    "SELECT key,value FROM app_settings WHERE key LIKE 'public.%' ORDER BY key"
+  );
+
+  const data = {};
+  for (const row of r.rows) data[row.key.slice(7)] = row.value;
+
+  res.json({ data });
 });
-app.delete('/api/admin/content/:id', requireAuth, requireAdmin, async (req,res)=>{
+
+app.get('/api/admin/settings', requireAuth, requireAdmin, async (req, res) => {
+  const r = await pool.query(
+    'SELECT key,value,updated_at FROM app_settings ORDER BY key'
+  );
+  res.json({ data: r.rows });
+});
+
+app.put('/api/admin/settings/:key', requireAuth, requireAdmin, async (req, res) => {
+  const key = String(req.params.key || '').trim();
+
+  if (!/^(public\.|feature\.|content\.)[a-zA-Z0-9_.-]{1,90}$/.test(key)) {
+    return res.status(400).json({ error: 'کلید تنظیمات نامعتبر است.' });
+  }
+
+  const raw = JSON.stringify(req.body.value);
+
+  if (raw.length > 20000) {
+    return res.status(413).json({ error: 'حجم مقدار بیش از حد مجاز است.' });
+  }
+
+  const r = await pool.query(
+    'INSERT INTO app_settings(key,value,updated_by) VALUES($1,$2::jsonb,$3) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value,updated_at=NOW(),updated_by=EXCLUDED.updated_by RETURNING key,value,updated_at',
+    [key, raw, req.user.id]
+  );
+
+  res.json({ data: r.rows[0] });
+});
+
+app.post('/api/admin/users', requireAuth, requireAdmin, async (req, res) => {
   try {
-    const r=await pool.query('DELETE FROM content WHERE id=$1 RETURNING stored_name',[req.params.id]);
-    if(!r.rowCount) return res.status(404).json({error:'فایل پیدا نشد.'});
-    fs.unlink(path.join(uploadDir,r.rows[0].stored_name),()=>{});
-    res.json({ok:true});
-  } catch(e){console.error(e);res.status(500).json({error:'حذف فایل انجام نشد.'});}
+    const email = cleanEmail(req.body.email);
+    const password = req.body.password;
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !validPassword(password)) {
+      return res.status(400).json({ error: 'ایمیل معتبر و رمز حداقل ۸ نویسه‌ای لازم است.' });
+    }
+
+    const name = String(req.body.display_name || req.body.name || 'کاربر')
+      .trim().slice(0, 60) || 'کاربر';
+
+    const hash = await bcrypt.hash(password, 12);
+
+    const r = await pool.query(
+      "INSERT INTO users(email,password_hash,display_name,role) VALUES($1,$2,$3,'user') RETURNING id,email,display_name,role,disabled,created_at",
+      [email, hash, name]
+    );
+
+    res.status(201).json({ data: r.rows[0] });
+
+  } catch (e) {
+    if (e.code === '23505') {
+      return res.status(409).json({ error: 'این ایمیل قبلاً ثبت شده است.' });
+    }
+
+    console.error(e);
+    res.status(500).json({ error: 'ساخت کاربر انجام نشد.' });
+  }
 });
-app.get('/api/content', requireAuth, async (req,res)=>{const r=await pool.query('SELECT id,original_name,mime_type,size_bytes,created_at FROM content ORDER BY created_at DESC LIMIT 300');res.json({data:r.rows});});
-app.get('/api/content/:id/download', requireAuth, async (req,res)=>{
-  try{const r=await pool.query('SELECT * FROM content WHERE id=$1',[req.params.id]);if(!r.rowCount)return res.status(404).json({error:'فایل پیدا نشد.'});const f=r.rows[0];const file=path.join(uploadDir,f.stored_name);if(!fs.existsSync(file))return res.status(404).json({error:'فایل روی سرور موجود نیست.'});res.setHeader('Content-Type',f.mime_type);res.setHeader('Content-Disposition',`attachment; filename*=UTF-8''${encodeURIComponent(f.original_name)}`);fs.createReadStream(file).pipe(res);}catch(e){res.status(400).json({error:'شناسه فایل نامعتبر است.'});}
+
+app.patch('/api/admin/users/:id', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+
+    if (!Number.isSafeInteger(id) || id < 1) {
+      return res.status(400).json({ error: 'شناسه نامعتبر است.' });
+    }
+
+    const current = await pool.query(
+      'SELECT id,role FROM users WHERE id=$1',
+      [id]
+    );
+
+    if (!current.rowCount) {
+      return res.status(404).json({ error: 'کاربر پیدا نشد.' });
+    }
+
+    if (current.rows[0].role === 'admin') {
+      return res.status(403).json({
+        error: 'ویرایش یا غیرفعال‌کردن حساب مدیر از این بخش مجاز نیست.'
+      });
+    }
+
+    const name = req.body.display_name === undefined
+      ? null
+      : String(req.body.display_name).trim().slice(0, 60);
+
+    const disabled = req.body.disabled;
+
+    if (name === null && typeof disabled !== 'boolean') {
+      return res.status(400).json({ error: 'تغییری برای ذخیره ارسال نشده است.' });
+    }
+
+    const r = await pool.query(
+      'UPDATE users SET display_name=COALESCE($2,display_name), disabled=COALESCE($3,disabled) WHERE id=$1 RETURNING id,email,display_name,role,disabled,created_at',
+      [id, name, typeof disabled === 'boolean' ? disabled : null]
+    );
+
+    res.json({ data: r.rows[0] });
+
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ error: 'ویرایش کاربر انجام نشد.' });
+  }
 });
-app.use((err,req,res,next)=>{console.error(err);res.status(500).json({error:'خطای داخلی سرور.'});});
-const port=Number(process.env.PORT||8080);
-initDb().then(()=>app.listen(port,()=>console.log(`Donyae Faravani API listening on ${port}`))).catch(e=>{console.error('Database initialization failed',e);process.exit(1);});
+
+app.delete('/api/admin/users/:id', requireAuth, requireAdmin, async (req, res) => {
+  const id = Number(req.params.id);
+
+  if (!Number.isSafeInteger(id) || id < 1) {
+    return res.status(400).json({ error: 'شناسه نامعتبر است.' });
+  }
+
+  const r = await pool.query(
+    "DELETE FROM users WHERE id=$1 AND role='user' RETURNING id",
+    [id]
+  );
+
+  if (!r.rowCount) {
+    return res.status(404).json({
+      error: 'کاربر عادی پیدا نشد؛ حساب مدیر از این مسیر حذف نمی‌شود.'
+    });
+  }
+
+  res.json({ ok: true });
+});
+
+// One-time admin creation.
+app.post('/api/admin/bootstrap', authLimiter, async (req, res) => {
+  try {
+    const supplied = Buffer.from(String(req.body.setupKey || ''));
+    const expected = Buffer.from(process.env.ADMIN_BOOTSTRAP_KEY);
+
+    if (
+      supplied.length !== expected.length ||
+      !crypto.timingSafeEqual(supplied, expected)
+    ) {
+      return res.status(403).json({ error: 'کلید راه‌اندازی مدیر نادرست است.' });
+    }
+
+    const email = cleanEmail(req.body.email);
+    const password = req.body.password;
+    const name = String(req.body.name || 'مدیر').slice(0, 60);
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !validPassword(password)) {
+      return res.status(400).json({ error: 'ایمیل و رمز معتبر وارد کنید.' });
+    }
+
+    const existing = await pool.query(
+      "SELECT 1 FROM users WHERE role='admin' LIMIT 1"
+    );
+
+    if (existing.rowCount) {
+      return res.status(409).json({
+        error: 'حساب مدیر قبلاً راه‌اندازی شده است؛ از فرم ورود مدیر استفاده کنید.'
+      });
+    }
+
+    const hash = await bcrypt.hash(password, 12);
+
+    const r = await pool.query(
+      "INSERT INTO users(email,password_hash,display_name,role) VALUES($1,$2,$3,'admin') RETURNING id,email,display_name,role",
+      [email, hash, name]
+    );
+
+    res.status(201).json({
+      data: {
+        email: r.rows[0].email,
+        role: r.rows[0].role
+      }
+    });
+
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ error: 'ساخت مدیر انجام نشد.' });
+  }
+});
+
+app.get('/api/admin/users', requireAuth, requireAdmin, async (req, res) => {
+  const r = await pool.query(
+    'SELECT id,email,phone,display_name,role,disabled,created_at FROM users ORDER BY created_at DESC LIMIT 500'
+  );
+
+  res.json({ data: r.rows });
+});
+
+// Per-account app data sync.
+app.get('/api/user/state', requireAuth, async (req, res) => {
+  try {
+    const r = await pool.query(
+      'SELECT state,updated_at FROM user_state WHERE user_id=$1',
+      [req.user.id]
+    );
+
+    res.json({
+      data: r.rowCount
+        ? r.rows[0]
+        : { state: {}, updated_at: null }
+    });
+
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ error: 'دریافت اطلاعات حساب انجام نشد.' });
+  }
+});
+
+app.put('/api/user/state', requireAuth, async (req, res) => {
+  try {
+    const raw = JSON.stringify(req.body.state || {});
+
+    if (raw.length > 500000) {
+      return res.status(413).json({ error: 'حجم اطلاعات بیش از حد مجاز است.' });
+    }
+
+    const r = await pool.query(
+      'INSERT INTO user_state(user_id,state) VALUES($1,$2::jsonb) ON CONFLICT(user_id) DO UPDATE SET state=EXCLUDED.state,updated_at=NOW() RETURNING updated_at',
+      [req.user.id, raw]
+    );
+
+    res.json({
+      ok: true,
+      updated_at: r.rows[0].updated_at
+    });
+
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ error: 'ذخیره اطلاعات حساب انجام نشد.' });
+  }
+});
+
+app.post('/api/ai/chat', requireAuth, aiLimiter, async (req, res) => {
+  try {
+    const message = String(req.body.message || '').trim();
+
+    if (!message || message.length > 4000) {
+      return res.status(400).json({
+        error: 'پیام باید بین ۱ تا ۴۰۰۰ نویسه باشد.'
+      });
+    }
+
+    if (!process.env.OPENAI_API_KEY) {
+      return res.status(503).json({
+        error: 'سرویس هوش مصنوعی هنوز در سرور پیکربندی نشده است.'
+      });
+    }
+
+    const upstream = await fetch(
+      'https://api.openai.com/v1/chat/completions',
+      {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${process.env.OPENAI_API_KEY}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          model: process.env.OPENAI_MODEL || 'gpt-4.1-mini',
+          messages: [
+            {
+              role: 'system',
+              content: 'تو دستیار فارسی‌زبان برنامه دنیای فراوانی هستی. پاسخ‌ها مفید، محترمانه و ایمن باشند. درباره امور مالی وعده قطعی نده.'
+            },
+            {
+              role: 'user',
+              content: message
+            }
+          ],
+          temperature: 0.6,
+          max_tokens: 700
+        })
+      }
+    );
+
+    const data = await upstream.json();
+
+    if (!upstream.ok) {
+      console.error('AI provider error', upstream.status);
+      return res.status(502).json({
+        error: 'سرویس هوش مصنوعی موقتاً پاسخ‌گو نیست.'
+      });
+    }
+
+    res.json({
+      data: {
+        answer: data.choices?.[0]?.message?.content || 'پاسخی دریافت نشد.'
+      }
+    });
+
+  } catch (e) {
+    console.error(e);
+    res.status(502).json({
+      error: 'ارتباط با سرویس هوش مصنوعی برقرار نشد.'
+    });
+  }
+});
+
+// File uploads: admin only.
+const uploadDir = path.join(__dirname, 'uploads');
+fs.mkdirSync(uploadDir, { recursive: true });
+
+const storage = multer.diskStorage({
+  destination: uploadDir,
+  filename: (req, file, cb) => cb(null, crypto.randomUUID())
+});
+
+const upload = multer({
+  storage,
+  limits: { fileSize: 100 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    const ok = /^(application\/(pdf|epub\+zip|msword|vnd\.openxmlformats-officedocument\.wordprocessingml\.document)|text\/plain|audio\/|video\/|image\/)/.test(file.mimetype || '');
+
+    cb(ok ? null : new Error('نوع فایل پشتیبانی نمی‌شود.'), ok);
+  }
+});
+
+app.post('/api/admin/content', requireAuth, requireAdmin, (req, res) =>
+  upload.single('file')(req, res, async err => {
+    if (err) {
+      return res.status(400).json({
+        error: err.message || 'بارگذاری فایل ناموفق بود.'
+      });
+    }
+
+    if (!req.file) {
+      return res.status(400).json({ error: 'فایلی ارسال نشده است.' });
+    }
+
+    try {
+      const id = crypto.randomUUID();
+
+      const r = await pool.query(
+        'INSERT INTO content(id,original_name,stored_name,mime_type,size_bytes,uploaded_by) VALUES($1,$2,$3,$4,$5,$6) RETURNING id,original_name,mime_type,size_bytes,created_at',
+        [
+          id,
+          path.basename(req.file.originalname).slice(0, 180),
+          req.file.filename,
+          req.file.mimetype,
+          req.file.size,
+          req.user.id
+        ]
+      );
+
+      res.status(201).json({ data: r.rows[0] });
+
+    } catch (e) {
+      fs.unlink(req.file.path, () => {});
+      console.error(e);
+      res.status(500).json({
+        error: 'ثبت اطلاعات فایل ناموفق بود.'
+      });
+    }
+  })
+);
+
+app.get('/api/admin/content', requireAuth, requireAdmin, async (req, res) => {
+  const r = await pool.query(
+    'SELECT id,original_name,mime_type,size_bytes,created_at FROM content ORDER BY created_at DESC LIMIT 300'
+  );
+
+  res.json({ data: r.rows });
+});
+
+app.delete('/api/admin/content/:id', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const r = await pool.query(
+      'DELETE FROM content WHERE id=$1 RETURNING stored_name',
+      [req.params.id]
+    );
+
+    if (!r.rowCount) {
+      return res.status(404).json({ error: 'فایل پیدا نشد.' });
+    }
+
+    fs.unlink(path.join(uploadDir, r.rows[0].stored_name), () => {});
+    res.json({ ok: true });
+
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ error: 'حذف فایل انجام نشد.' });
+  }
+});
+
+app.get('/api/content', requireAuth, async (req, res) => {
+  const r = await pool.query(
+    'SELECT id,original_name,mime_type,size_bytes,created_at FROM content ORDER BY created_at DESC LIMIT 300'
+  );
+
+  res.json({ data: r.rows });
+});
+
+app.get('/api/content/:id/download', requireAuth, async (req, res) => {
+  try {
+    const r = await pool.query(
+      'SELECT * FROM content WHERE id=$1',
+      [req.params.id]
+    );
+
+    if (!r.rowCount) {
+      return res.status(404).json({ error: 'فایل پیدا نشد.' });
+    }
+
+    const f = r.rows[0];
+    const file = path.join(uploadDir, f.stored_name);
+
+    if (!fs.existsSync(file)) {
+      return res.status(404).json({
+        error: 'فایل روی سرور موجود نیست.'
+      });
+    }
+
+    res.setHeader('Content-Type', f.mime_type);
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename*=UTF-8''${encodeURIComponent(f.original_name)}`
+    );
+
+    fs.createReadStream(file).pipe(res);
+
+  } catch (e) {
+    res.status(400).json({ error: 'شناسه فایل نامعتبر است.' });
+  }
+});
+
+app.use((err, req, res, next) => {
+  console.error(err);
+  res.status(500).json({ error: 'خطای داخلی سرور.' });
+});
+
+const port = Number(process.env.PORT || 8080);
+
+initDb()
+  .then(() => {
+    app.listen(port, () => {
+      console.log(`Donyae Faravani API listening on ${port}`);
+    });
+  })
+  .catch(e => {
+    console.error('Database initialization failed', e);
+    process.exit(1);
+  });
