@@ -179,6 +179,17 @@ function validPassword(v) {
   return typeof v === 'string' && v.length >= 8 && v.length <= 128;
 }
 
+app.get('/api/auth/me', requireAuth, (req, res) => {
+  res.json({
+    data: {
+      id: req.user.id,
+      email: req.user.email,
+      display_name: req.user.display_name,
+      role: req.user.role
+    }
+  });
+});
+
 app.get('/health', (req, res) => {
   res.json({ status: 'ok', service: 'donyae-faravani-api' });
 });
