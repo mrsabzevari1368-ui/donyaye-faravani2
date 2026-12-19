@@ -1,7 +1,7 @@
 const $=id=>document.getElementById(id);const fa=n=>Number(n||0).toLocaleString('fa-IR');
 const store={get(){try{return JSON.parse(localStorage.getItem('df5')||'{}')}catch(e){return{}}},set(k,v){const d=this.get();d[k]=v;localStorage.setItem('df5',JSON.stringify(d));}};
 let data=store.get();data.transactions=data.transactions||[];data.notes=data.notes||[];data.days=data.days||{};data.score=data.score||0;data.period=data.period||100;data.dreams=data.dreams||[];data.gratitude=data.gratitude||[];data.game=data.game||null;let channel='email',token=localStorage.getItem('df_token')||'',role=localStorage.getItem('df_role')||'user';
-function apiBase(){return (localStorage.getItem('df_api')||'https://donyae-faravani-api.onrender.com').trim().replace(/\/$/,'')}async function api(path,body,method='POST'){const base=apiBase();if(!base)throw Error('ابتدا نشانی سرور HTTPS را در تنظیمات وارد کنید.');const r=await fetch(base+path,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},...(body?{body:JSON.stringify(body)}:{})});let j={};try{j=await r.json()}catch(e){}if(!r.ok)throw Error(j.error||('خطای سرور '+r.status));return j}
+function apiBase(){return 'https://donyae-faravani-api.onrender.com'}async function api(path,body,method='POST'){const base=apiBase();if(!base)throw Error('ابتدا نشانی سرور HTTPS را در تنظیمات وارد کنید.');const r=await fetch(base+path,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},...(body?{body:JSON.stringify(body)}:{})});let j={};try{j=await r.json()}catch(e){}if(!r.ok)throw Error(j.error||('خطای سرور '+r.status));return j}
 function toast(t){const e=$('toast');e.textContent=t;e.style.display='block';setTimeout(()=>e.style.display='none',2600)}function show(id){document.querySelectorAll('.page').forEach(x=>x.classList.remove('active'));$(id).classList.add('active');window.scrollTo(0,0);if(id==='wallet')renderTransactions();if(id==='progress')renderProgress();if(id==='rewards')renderRewards();if(id==='monopoly')renderGame();}
 function save(){store.set('transactions',data.transactions);store.set('days',data.days);store.set('score',data.score);store.set('period',data.period);store.set('notes',data.notes);store.set('dreams',data.dreams);store.set('gratitude',data.gratitude);store.set('game',data.game);updateHome();syncState()}
 function totalIn(){return data.transactions.filter(x=>x.type==='in').reduce((a,x)=>a+x.amount,0)}function balance(){return data.transactions.reduce((a,x)=>a+(x.type==='in'?x.amount:-x.amount),0)}function updateHome(){const completed=Object.keys(data.days).filter(k=>data.days[k]).length;$('balance').textContent=fa(balance())+' تومان';$('dayLabel').textContent='روز '+fa(Math.min(completed+1,data.period))+' از '+fa(data.period);$('today').textContent=new Date().toLocaleDateString('fa-IR');}
@@ -19,9 +19,12 @@ function saveApi(){if(!currentUser||currentUser.role!=='admin')return toast('ف�
 async function checkServer(){if(!apiBase()){$('status').textContent='● سرور تنظیم نشده';return}try{const r=await fetch(apiBase()+'/health');if(!r.ok)throw 0;$('status').textContent='● سرور آنلاین';$('status').style.color='#b8fff0';loadPublicConfig()}catch(e){$('status').textContent='● سرور در دسترس نیست';$('status').style.color='#ffe1a8'}}
 async function loadPublicConfig(){try{const r=await fetch(apiBase()+'/api/config/public');const j=await r.json();if(j.data&&j.data.welcome){document.querySelector('.hero div').textContent=String(j.data.welcome).replace(/^"|"$/g,'')}}catch(e){}}
 async function requestOtp(){try{const b={channel};if(channel==='email')b.email=$('authEmail').value.trim();else b.phone=$('authPhone').value.trim();const r=await api('/api/auth/request-otp',b);$('authMsg').textContent=r.message||'کد ارسال شد.';toast('کد تأیید ارسال شد.')}catch(e){$('authMsg').textContent=e.message;toast(e.message)}}
-async function verifyOtp(){try{const b={channel,code:$('otpCode').value.trim(),name:$('authName').value.trim()};if(channel==='email')b.email=$('authEmail').value.trim();else b.phone=$('authPhone').value.trim();const r=await api('/api/auth/verify-otp',b);token=r.data.token;role=r.data.role;localStorage.setItem('df_token',token);localStorage.setItem('df_role',role);$('authMsg').textContent='ورود موفق؛ خوش آمدید '+r.data.name;toast('ورود موفق');await loadState();}catch(e){$('authMsg').textContent=e.message;toast(e.message)}}
-function logout(){token='';role='user';localStorage.removeItem('df_token');localStorage.removeItem('df_role');$('authMsg').textContent='از حساب خارج شدید.';toast('خروج انجام شد.')}async function bootstrapAdmin(){try{const r=await api('/api/admin/bootstrap',{setupKey:$('bootstrapKey').value,email:$('bootstrapEmail').value.trim(),name:$('bootstrapName').value.trim(),password:$('bootstrapPassword').value});toast('حساب مدیر ساخته شد؛ اکنون وارد شوید.')}catch(e){toast(e.message)}}
-async function adminLogin(){try{const r=await api('/api/auth/login',{email:$('adminEmail').value.trim(),password:$('adminPassword').value});if(r.data.role!=='admin')throw Error('این حساب دسترسی مدیر ندارد.');token=r.data.token;role='admin';localStorage.setItem('df_token',token);localStorage.setItem('df_role','admin');$('adminPanel').hidden=false;toast('ورود مدیر موفق بود.')}catch(e){toast(e.message)}}
+async function verifyOtp(){
+  try{const b={channel,code:$('otpCode').value.trim(),name:$('authName').value.trim()};if(channel==='email')b.email=$('authEmail').value.trim();else b.phone=$('authPhone').value.trim();const r=await api('/api/auth/verify-otp',b);token=r.data.token;localStorage.setItem('df_token',token);await refreshSession();$('authMsg').textContent='ورود موفق؛ خوش آمدید '+r.data.name;toast('ورود موفق');await loadState();}
+  catch(e){$('authMsg').textContent=e.message;toast(e.message)}
+}
+function logout(){token='';role='user';localStorage.removeItem('df_token');localStorage.removeItem('df_role');currentUser=null;applyRoleUI();$('authMsg').textContent='از حساب خارج شدید.';toast('خروج انجام شد.')}async function bootstrapAdmin(){try{const r=await api('/api/admin/bootstrap',{setupKey:$('bootstrapKey').value,email:$('bootstrapEmail').value.trim(),name:$('bootstrapName').value.trim(),password:$('bootstrapPassword').value});toast('حساب مدیر ساخته شد؛ اکنون وارد شوید.')}catch(e){toast(e.message)}}
+async function adminLogin(){try{const r=await api('/api/auth/login',{email:$('adminEmail').value.trim(),password:$('adminPassword').value});if(r.data.role!=='admin')throw Error('این حساب دسترسی مدیر ندارد.');token=r.data.token;role='admin';localStorage.setItem('df_token',token);localStorage.setItem('df_role','admin');await refreshSession();toast('ورود مدیر موفق بود.')}catch(e){toast(e.message)}}
 async function saveSetting(){try{const key=$('settingKey').value.trim(),value=JSON.parse($('settingValue').value);const r=await api('/api/admin/settings/'+encodeURIComponent(key),{value},'PUT');toast('تنظیمات ذخیره شد.');$('adminOutput').textContent=JSON.stringify(r.data,null,2)}catch(e){toast(e.message)}}async function loadUsers(){try{const r=await api('/api/admin/users',null,'GET');$('adminOutput').innerHTML=r.data.map(u=>`<div class="entry">${esc(u.display_name)} — ${esc(u.email||u.phone||'')} — ${esc(u.role)} ${u.disabled?'(غیرفعال)':''}</div>`).join('')}catch(e){toast(e.message)}}
 async function sendChat(){const m=$('chatInput').value.trim();if(!m)return;$('chatInput').value='';$('chatLog').innerHTML+=`<div class="bubble me">${esc(m)}</div>`;try{const r=await api('/api/ai/chat',{message:m});$('chatLog').innerHTML+=`<div class="bubble">${esc(r.data.answer)}</div>`}catch(e){$('chatLog').innerHTML+=`<div class="bubble">${esc(e.message)}</div>`}}
 async function syncState(){if(!token)return;try{await api('/api/user/state',{state:data},'PUT')}catch(e){console.log('sync',e.message)}}async function loadState(){if(!token)return;try{const r=await api('/api/user/state',null,'GET');if(r.data&&r.data.state){data={...data,...r.data.state};save();toast('اطلاعات از سرور همگام شد.')}}catch(e){console.log(e.message)}}
@@ -47,7 +50,7 @@ function applyRoleUI(){
   $('sessionInfo').textContent=currentUser?('واردشده: '+(currentUser.display_name||currentUser.email||'کاربر')+' | نقش: '+(isAdmin?'مدیر':'کاربر')):'وضعیت ورود: مهمان';
   const managerLogin=$('adminLoginCard');
   if(managerLogin) managerLogin.hidden=isAdmin;
-  if(isAdmin && $('apiUrl')) $('apiUrl').value=apiBase();
+
   if(token) loadPublishedContent();
   if(isAdmin) loadAdminContent();
 }
@@ -64,7 +67,7 @@ async function adminLogin(){
   try{const r=await api('/api/auth/login',{email:$('adminEmail').value.trim(),password:$('adminPassword').value});token=r.data.token;localStorage.setItem('df_token',token);await refreshSession();if(!currentUser||currentUser.role!=='admin')throw Error('این حساب دسترسی مدیر ندارد.');await loadAdminContent();toast('ورود مدیر موفق بود.');}
   catch(e){token='';localStorage.removeItem('df_token');currentUser=null;applyRoleUI();toast(e.message)}
 }
-function logout(){token='';currentUser=null;role='user';localStorage.removeItem('df_token');localStorage.removeItem('df_role');$('authMsg').textContent='از حساب خارج شدید.';applyRoleUI();toast('خروج انجام شد.');}
+function logout(){token='';currentUser=null;role='user';localStorage.removeItem('df_token');localStorage.removeItem('df_role');currentUser=null;applyRoleUI();$('authMsg').textContent='از حساب خارج شدید.';applyRoleUI();toast('خروج انجام شد.');}
 async function createTextContent(){
   if(!currentUser||currentUser.role!=='admin')return toast('فقط مدیر اجازه انتشار محتوا دارد.');
   try{const r=await api('/api/admin/content/text',{title:$('textTitle').value,description:$('textDescription').value,body_text:$('textBody').value,category:$('textCategory').value,published:false});$('textTitle').value='';$('textDescription').value='';$('textBody').value='';toast('درس به‌صورت پیش‌نویس ذخیره شد؛ برای کاربران منتشرش کنید.');loadAdminContent();}
@@ -106,3 +109,41 @@ async function openContent(id,mime){
 }
 // Do not trust the saved role label. The server verifies the token and returns the authoritative role.
 applyRoleUI();if(token)refreshSession();
+
+// Persian/English interface preference. Persian is the default.
+const UI_TRANSLATIONS={
+'✦ دنیای فراوانی':'✦ Abundance World','فضای حرفه‌ای یادگیری، رشد و فراوانی':'A professional space for learning, growth and abundance',
+'● آفلاین':'● Offline','مسیر رشد و فراوانی':'Growth & Abundance Journey','ثبت خرید امروز':'Record Today’s Purchase',
+'ثبت پیشرفت‌ها':'Log Progress','یادداشت‌ها':'Notes','تمرینات ذهنی':'Mind Exercises','جوایز و پاداش‌ها':'Rewards',
+'بازی املاک (مونوپولی)':'Property Game (Monopoly)','آموزش‌ها و کتابخانه':'Learning Library','دستیار هوشمند':'AI Assistant',
+'تنظیمات و حساب':'Settings & Account','کیف پول فراوانی':'Abundance Wallet','مجموع ورودی‌های ثبت‌شده':'Total recorded income',
+'با ذهنی مثبت، هر روز یک قدم به سوی فراوانی بردارید.':'With a positive mindset, take one step toward abundance every day.',
+'نوع تراکنش':'Transaction type','ورودی پول':'Income','خروجی پول':'Expense','مبلغ (تومان)':'Amount (Toman)',
+'شرح':'Description','ثبت تراکنش':'Save Transaction','تاریخچه تراکنش‌ها':'Transaction History',
+'برنامه رشد شخصی':'Personal Growth Plan','یادداشت امروز...':'Today’s note...','ذخیره یادداشت':'Save Note',
+'تمرین قدردانی':'Gratitude Practice','جوایز و پاداش‌ها':'Rewards','حساب کاربری':'Account',
+'ورود و ثبت‌نام کاربران':'User Login & Registration','ایمیل':'Email','پیامک':'SMS',
+'نام نمایشی (برای ثبت‌نام)':'Display name (for registration)','ارسال کد تأیید':'Send verification code',
+'کد شش‌رقمی':'Six-digit code','تأیید کد و ورود':'Verify & Sign In','خروج از حساب':'Sign Out',
+'ورود مدیر':'Administrator Login','ورود به پنل مدیریت':'Open Admin Panel','پنل اختصاصی مدیر':'Administrator Panel',
+'زبان برنامه / App language':'App language','خانه':'Home','مسیر':'Journey','بازی':'Game','حساب':'Account'
+};
+function setLanguage(lang){
+  lang=lang==='en'?'en':'fa';localStorage.setItem('df_lang',lang);
+  document.documentElement.lang=lang;document.documentElement.dir=lang==='fa'?'rtl':'ltr';
+  document.body.dir=lang==='fa'?'rtl':'ltr';
+  if($('languageSelect'))$('languageSelect').value=lang;
+  translateInterface();
+}
+function translateInterface(){
+ const en=localStorage.getItem('df_lang')==='en';
+ document.querySelectorAll('body *').forEach(el=>{
+   if(el.children.length===0){const s=(el.textContent||'').trim();if(UI_TRANSLATIONS[s]){const v=en?UI_TRANSLATIONS[s]:Object.keys(UI_TRANSLATIONS).find(k=>UI_TRANSLATIONS[k]===s)||s;if(v!==el.textContent)el.textContent=v;}}
+   ['placeholder','title'].forEach(a=>{const s=el.getAttribute&&el.getAttribute(a);if(s&&UI_TRANSLATIONS[s]){const v=en?UI_TRANSLATIONS[s]:Object.keys(UI_TRANSLATIONS).find(k=>UI_TRANSLATIONS[k]===s)||s;if(v!==s)el.setAttribute(a,v);}});
+ });
+}
+const languageObserver=new MutationObserver(()=>{if(localStorage.getItem('df_lang')==='en')translateInterface()});
+languageObserver.observe(document.body,{childList:true,subtree:true});
+function initializeLanguage(){setLanguage(localStorage.getItem('df_lang')||'fa');}
+
+initializeLanguage();checkServer();
