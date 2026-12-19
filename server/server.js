@@ -113,6 +113,18 @@ async function initDb() {
   )`);
 }
 
+
+async function migrateContentSchema() {
+  await pool.query('ALTER TABLE content ALTER COLUMN stored_name DROP NOT NULL');
+  await pool.query('ALTER TABLE content ADD COLUMN IF NOT EXISTS title TEXT');
+  await pool.query('ALTER TABLE content ADD COLUMN IF NOT EXISTS description TEXT');
+  await pool.query("ALTER TABLE content ADD COLUMN IF NOT EXISTS category TEXT NOT NULL DEFAULT 'general'");
+  await pool.query('ALTER TABLE content ADD COLUMN IF NOT EXISTS published BOOLEAN NOT NULL DEFAULT FALSE');
+  await pool.query('ALTER TABLE content ADD COLUMN IF NOT EXISTS body_text TEXT');
+  await pool.query('ALTER TABLE content ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()');
+  await pool.query("UPDATE content SET title=COALESCE(title,original_name), category=COALESCE(category,'general')");
+}
+
 function signToken(user) {
   return jwt.sign(
     { sub: String(user.id), role: user.role },
@@ -801,114 +813,62 @@ const upload = multer({
   }
 });
 
-app.post('/api/admin/content', requireAuth, requireAdmin, (req, res) =>
-  upload.single('file')(req, res, async err => {
-    if (err) {
-      return res.status(400).json({
-        error: err.message || 'بارگذاری فایل ناموفق بود.'
-      });
-    }
-
-    if (!req.file) {
-      return res.status(400).json({ error: 'فایلی ارسال نشده است.' });
-    }
-
-    try {
-      const id = crypto.randomUUID();
-
-      const r = await pool.query(
-        'INSERT INTO content(id,original_name,stored_name,mime_type,size_bytes,uploaded_by) VALUES($1,$2,$3,$4,$5,$6) RETURNING id,original_name,mime_type,size_bytes,created_at',
-        [
-          id,
-          path.basename(req.file.originalname).slice(0, 180),
-          req.file.filename,
-          req.file.mimetype,
-          req.file.size,
-          req.user.id
-        ]
-      );
-
-      res.status(201).json({ data: r.rows[0] });
-
-    } catch (e) {
-      fs.unlink(req.file.path, () => {});
-      console.error(e);
-      res.status(500).json({
-        error: 'ثبت اطلاعات فایل ناموفق بود.'
-      });
-    }
-  })
-);
-
-app.get('/api/admin/content', requireAuth, requireAdmin, async (req, res) => {
-  const r = await pool.query(
-    'SELECT id,original_name,mime_type,size_bytes,created_at FROM content ORDER BY created_at DESC LIMIT 300'
-  );
-
-  res.json({ data: r.rows });
+function contentFields(row){return {id:row.id,title:row.title||row.original_name,original_name:row.original_name,description:row.description||'',category:row.category||'general',mime_type:row.mime_type,size_bytes:Number(row.size_bytes||0),published:!!row.published,body_text:row.body_text||null,created_at:row.created_at,updated_at:row.updated_at};}
+app.post('/api/admin/content', requireAuth, requireAdmin, (req,res)=>upload.single('file')(req,res,async err=>{
+  if(err)return res.status(400).json({error:err.message||'بارگذاری فایل ناموفق بود.'});
+  if(!req.file)return res.status(400).json({error:'فایلی ارسال نشده است.'});
+  try{
+    const id=crypto.randomUUID(), original=path.basename(req.file.originalname).slice(0,180);
+    const title=String(req.body.title||original).trim().slice(0,180)||original;
+    const description=String(req.body.description||'').trim().slice(0,2000);
+    const category=String(req.body.category||'general').trim().slice(0,40)||'general';
+    const published=String(req.body.published||'false')==='true';
+    const r=await pool.query('INSERT INTO content(id,original_name,stored_name,mime_type,size_bytes,uploaded_by,title,description,category,published) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *',[id,original,req.file.filename,req.file.mimetype,req.file.size,req.user.id,title,description,category,published]);
+    res.status(201).json({data:contentFields(r.rows[0])});
+  }catch(e){fs.unlink(req.file.path,()=>{});console.error(e);res.status(500).json({error:'ثبت اطلاعات فایل ناموفق بود.'});}
+}));
+// Admin can also publish text-only lessons without uploading a file.
+app.post('/api/admin/content/text', requireAuth, requireAdmin, async (req,res)=>{
+  try{
+    const title=String(req.body.title||'').trim().slice(0,180), body=String(req.body.body_text||'').trim();
+    if(!title||!body||body.length>100000)return res.status(400).json({error:'عنوان و متن درس (حداکثر ۱۰۰ هزار نویسه) لازم است.'});
+    const id=crypto.randomUUID(), description=String(req.body.description||'').trim().slice(0,2000), category=String(req.body.category||'course').slice(0,40);
+    const published=req.body.published===true;
+    const r=await pool.query("INSERT INTO content(id,original_name,stored_name,mime_type,size_bytes,uploaded_by,title,description,category,published,body_text) VALUES($1,$2,NULL,'text/plain',$3,$4,$5,$6,$7,$8,$9) RETURNING *",[id,title,Buffer.byteLength(body,'utf8'),req.user.id,title,description,category,published,body]);
+    res.status(201).json({data:contentFields(r.rows[0])});
+  }catch(e){console.error(e);res.status(500).json({error:'ثبت درس متنی انجام نشد.'});}
 });
-
-app.delete('/api/admin/content/:id', requireAuth, requireAdmin, async (req, res) => {
-  try {
-    const r = await pool.query(
-      'DELETE FROM content WHERE id=$1 RETURNING stored_name',
-      [req.params.id]
-    );
-
-    if (!r.rowCount) {
-      return res.status(404).json({ error: 'فایل پیدا نشد.' });
-    }
-
-    fs.unlink(path.join(uploadDir, r.rows[0].stored_name), () => {});
-    res.json({ ok: true });
-
-  } catch (e) {
-    console.error(e);
-    res.status(500).json({ error: 'حذف فایل انجام نشد.' });
-  }
+app.get('/api/admin/content', requireAuth, requireAdmin, async (req,res)=>{
+  const r=await pool.query('SELECT * FROM content ORDER BY created_at DESC LIMIT 300');res.json({data:r.rows.map(contentFields)});
 });
-
-app.get('/api/content', requireAuth, async (req, res) => {
-  const r = await pool.query(
-    'SELECT id,original_name,mime_type,size_bytes,created_at FROM content ORDER BY created_at DESC LIMIT 300'
-  );
-
-  res.json({ data: r.rows });
+app.patch('/api/admin/content/:id', requireAuth, requireAdmin, async (req,res)=>{
+  try{
+    const published=typeof req.body.published==='boolean'?req.body.published:null;
+    const title=req.body.title===undefined?null:String(req.body.title).trim().slice(0,180);
+    const description=req.body.description===undefined?null:String(req.body.description).trim().slice(0,2000);
+    const category=req.body.category===undefined?null:String(req.body.category).trim().slice(0,40);
+    if(published===null&&title===null&&description===null&&category===null)return res.status(400).json({error:'تغییری ارسال نشده است.'});
+    const r=await pool.query('UPDATE content SET title=COALESCE($2,title),description=COALESCE($3,description),category=COALESCE($4,category),published=COALESCE($5,published),updated_at=NOW() WHERE id=$1 RETURNING *',[req.params.id,title,description,category,published]);
+    if(!r.rowCount)return res.status(404).json({error:'محتوا پیدا نشد.'});res.json({data:contentFields(r.rows[0])});
+  }catch(e){console.error(e);res.status(500).json({error:'ویرایش محتوا انجام نشد.'});}
 });
-
-app.get('/api/content/:id/download', requireAuth, async (req, res) => {
-  try {
-    const r = await pool.query(
-      'SELECT * FROM content WHERE id=$1',
-      [req.params.id]
-    );
-
-    if (!r.rowCount) {
-      return res.status(404).json({ error: 'فایل پیدا نشد.' });
-    }
-
-    const f = r.rows[0];
-    const file = path.join(uploadDir, f.stored_name);
-
-    if (!fs.existsSync(file)) {
-      return res.status(404).json({
-        error: 'فایل روی سرور موجود نیست.'
-      });
-    }
-
-    res.setHeader('Content-Type', f.mime_type);
-    res.setHeader(
-      'Content-Disposition',
-      `attachment; filename*=UTF-8''${encodeURIComponent(f.original_name)}`
-    );
-
-    fs.createReadStream(file).pipe(res);
-
-  } catch (e) {
-    res.status(400).json({ error: 'شناسه فایل نامعتبر است.' });
-  }
+app.delete('/api/admin/content/:id', requireAuth, requireAdmin, async (req,res)=>{
+  try{const r=await pool.query('DELETE FROM content WHERE id=$1 RETURNING stored_name',[req.params.id]);if(!r.rowCount)return res.status(404).json({error:'محتوا پیدا نشد.'});if(r.rows[0].stored_name)fs.unlink(path.join(uploadDir,r.rows[0].stored_name),()=>{});res.json({ok:true});}
+  catch(e){console.error(e);res.status(500).json({error:'حذف محتوا انجام نشد.'});}
 });
-
+// Regular users receive only published lessons. Drafts are invisible at the API layer.
+app.get('/api/content', requireAuth, async (req,res)=>{
+  const r=await pool.query('SELECT * FROM content WHERE published=TRUE ORDER BY created_at DESC LIMIT 300');res.json({data:r.rows.map(contentFields)});
+});
+app.get('/api/content/:id/download', requireAuth, async (req,res)=>{
+  try{
+    const r=await pool.query("SELECT * FROM content WHERE id=$1 AND (published=TRUE OR $2='admin')",[req.params.id,req.user.role]);
+    if(!r.rowCount)return res.status(404).json({error:'محتوا پیدا نشد.'});const f=r.rows[0];
+    if(!f.stored_name)return res.status(400).json({error:'این درس متنی است و فایل جداگانه ندارد.'});
+    const file=path.join(uploadDir,f.stored_name);if(!fs.existsSync(file))return res.status(404).json({error:'فایل روی سرور موجود نیست.'});
+    res.setHeader('Content-Type',f.mime_type);res.setHeader('Content-Disposition',`inline; filename*=UTF-8''${encodeURIComponent(f.original_name)}`);fs.createReadStream(file).pipe(res);
+  }catch(e){res.status(400).json({error:'شناسه محتوا نامعتبر است.'});}
+});
 app.use((err, req, res, next) => {
   console.error(err);
   res.status(500).json({ error: 'خطای داخلی سرور.' });
@@ -917,7 +877,8 @@ app.use((err, req, res, next) => {
 const port = Number(process.env.PORT || 8080);
 
 initDb()
-  .then(() => {
+  .then(async () => {
+    await migrateContentSchema();
     app.listen(port, () => {
       console.log(`Donyae Faravani API listening on ${port}`);
     });
