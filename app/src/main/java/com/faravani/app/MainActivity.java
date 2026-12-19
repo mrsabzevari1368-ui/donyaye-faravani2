@@ -33,7 +33,7 @@ public class MainActivity extends Activity {
     private static final String PREF="df_pro";
     private static final int GREEN=Color.rgb(7,82,218), GOLD=Color.rgb(0,211,183),
             BG=Color.rgb(232,240,255), INK=Color.rgb(20,48,120);
-    private static final int PICK_TEXT=1, PICK_AUDIO=2, EXPORT_BACKUP=3, PICK_CONTENT=4;
+    private static final int PICK_TEXT=1, PICK_AUDIO=2, EXPORT_BACKUP=3, PICK_CONTENT=4, DOWNLOAD_CONTENT=5;
     private android.content.SharedPreferences p;
     private LinearLayout page;
     private MediaPlayer media;
@@ -41,12 +41,18 @@ public class MainActivity extends Activity {
     private String currentPage="خانه";
     private String currentUser="";
     private String chatLog="";
+    private LinearLayout serverContentPanel;
+    private String pendingDownloadId="";
+    private String pendingDownloadName="";
+    private String pendingDownloadMime="application/octet-stream";
     private final ExecutorService network = Executors.newCachedThreadPool();
     private final NumberFormat nf=NumberFormat.getInstance(new Locale("fa","IR"));
 
     @Override public void onCreate(Bundle b) {
         super.onCreate(b);
         p=getSharedPreferences(PREF,MODE_PRIVATE);
+        String savedAudio=p.getString("audio_uri","");
+        if(!savedAudio.isEmpty()) audioUri=Uri.parse(savedAudio);
         if(!p.getString("auth_token", "").isEmpty()) {
             applyDailyCredits();
             showPage("خانه");
@@ -714,11 +720,19 @@ public class MainActivity extends Activity {
     }
     @Override protected void onActivityResult(int request,int result,Intent data) {
         super.onActivityResult(request,result,data);
+        if(request==DOWNLOAD_CONTENT) {
+            if(result!=RESULT_OK || data==null || data.getData()==null) return;
+            Uri destination=data.getData();
+            downloadServerContentTo(destination);
+            return;
+        }
         if(result!=RESULT_OK||data==null||data.getData()==null)return;
         Uri uri=data.getData();
         if(request==EXPORT_BACKUP) {
             try(java.io.OutputStream out=getContentResolver().openOutputStream(uri)) {
-                out.write(pendingBackup.getBytes(java.nio.charset.StandardCharsets.UTF_8)); toast("فایل پشتیبان ذخیره شد.");
+                if(out==null) throw new IOException("Cannot open backup destination");
+                out.write(pendingBackup.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                toast("فایل پشتیبان ذخیره شد.");
             } catch(Exception e){toast("ذخیره فایل پشتیبان ناموفق بود.");}
             return;
         }
@@ -727,37 +741,63 @@ public class MainActivity extends Activity {
         try(Cursor c=getContentResolver().query(uri,null,null,null,null)){
             if(c!=null&&c.moveToFirst()){int ix=c.getColumnIndex(OpenableColumns.DISPLAY_NAME);if(ix>=0)name=c.getString(ix);}
         }catch(Exception ignored){}
+        String mime=getContentResolver().getType(uri);
+        if(mime==null)mime="application/octet-stream";
         p.edit().putString("book_name",name).apply();
         if(request==PICK_TEXT){
             try(java.io.InputStream in=getContentResolver().openInputStream(uri)){
+                if(in==null)throw new IOException("Cannot open text file");
                 java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream(); byte[] buf=new byte[4096]; int n;
                 while((n=in.read(buf))>0){if(out.size()+n>1000000)break;out.write(buf,0,n);}
                 p.edit().putString("book_content",new String(out.toByteArray(),java.nio.charset.StandardCharsets.UTF_8)).apply();
+                addLocalContentEntry(uri,name,mime);
             }catch(Exception e){toast("خواندن فایل متنی ممکن نشد.");}
-        }else if(request==PICK_AUDIO){audioUri=uri;p.edit().putString("audio_uri",uri.toString()).apply();}
-        else if(request==PICK_CONTENT){
+        }else if(request==PICK_AUDIO){
+            audioUri=uri;
+            if(media!=null){media.release();media=null;}
+            p.edit().putString("audio_uri",uri.toString()).apply();
+            addLocalContentEntry(uri,name,mime);
+        }else if(request==PICK_CONTENT){
             try {
-                JSONArray arr=new JSONArray(p.getString("content_items","[]"));
-                JSONObject obj=new JSONObject(); obj.put("name",name); obj.put("uri",uri.toString());
-                String type=getContentResolver().getType(uri); obj.put("type",type==null?"application/octet-stream":type);
-                arr.put(obj); p.edit().putString("content_items",arr.toString()).apply();
-                if(isAdmin() && !p.getBoolean("offline_mode",false) && isOnline()) uploadContentToServer(uri,name,type);
-                else toast("فایل فقط روی همین دستگاه ذخیره شد؛ برای انتشار آنلاین با حساب مدیر وارد شوید.");
+                addLocalContentEntry(uri,name,mime);
+                if(isAdmin() && !p.getBoolean("offline_mode",false) && isOnline()) uploadContentToServer(uri,name,mime);
+                else toast("فایل روی همین دستگاه ذخیره شد؛ برای انتشار آنلاین با حساب مدیر وارد شوید.");
             } catch(Exception ex){toast("ثبت فایل انجام نشد.");}
         }
         showPage("کتابخانه");
+    }
+    private void addLocalContentEntry(Uri uri,String name,String mime) {
+        try {
+            JSONArray arr=new JSONArray(p.getString("content_items","[]"));
+            JSONObject obj=new JSONObject();
+            obj.put("id",UUID.randomUUID().toString());
+            obj.put("name",name);
+            obj.put("uri",uri.toString());
+            obj.put("type",mime==null?"application/octet-stream":mime);
+            obj.put("added_at",System.currentTimeMillis());
+            arr.put(obj);
+            p.edit().putString("content_items",arr.toString()).apply();
+        } catch(Exception e) { toast("ثبت فایل در کتابخانه محلی انجام نشد."); }
     }
     private void uploadContentToServer(Uri uri,String name,String mime){
         network.execute(()->{
             String boundary="DF"+UUID.randomUUID().toString().replace("-",""); HttpURLConnection c=null;
             try{
                 c=(HttpURLConnection)new URL(p.getString("server_url","")+"/api/admin/content").openConnection();
-                c.setRequestMethod("POST");c.setDoOutput(true);c.setConnectTimeout(15000);c.setReadTimeout(60000);
+                c.setRequestMethod("POST");c.setDoOutput(true);c.setConnectTimeout(15000);c.setReadTimeout(120000);
+                c.setChunkedStreamingMode(8192);
                 c.setRequestProperty("Authorization","Bearer "+p.getString("auth_token",""));
                 c.setRequestProperty("Content-Type","multipart/form-data; boundary="+boundary);
                 try(OutputStream out=c.getOutputStream();InputStream in=getContentResolver().openInputStream(uri)){
-                    String head="--"+boundary+"\r\nContent-Disposition: form-data; name=\"file\"; filename=\""+name.replace("\"","_")+"\"\r\nContent-Type: "+(mime==null?"application/octet-stream":mime)+"\r\n\r\n";
-                    out.write(head.getBytes(StandardCharsets.UTF_8));byte[] buf=new byte[8192];int n;while((n=in.read(buf))>0)out.write(buf,0,n);out.write(("\r\n--"+boundary+"--\r\n").getBytes(StandardCharsets.UTF_8));
+                    if(in==null)throw new IOException("Cannot open selected content");
+                    String category=contentCategory(mime);
+                    String meta="--"+boundary+"\r\nContent-Disposition: form-data; name=\"category\"\r\n\r\n"+category+"\r\n";
+                    out.write(meta.getBytes(StandardCharsets.UTF_8));
+                    String safeName=name.replace("\"","_").replace("\r","_").replace("\n","_");
+                    String head="--"+boundary+"\r\nContent-Disposition: form-data; name=\"file\"; filename=\""+safeName+"\"\r\nContent-Type: "+(mime==null?"application/octet-stream":mime)+"\r\n\r\n";
+                    out.write(head.getBytes(StandardCharsets.UTF_8));
+                    byte[] buf=new byte[8192];int n;while((n=in.read(buf))>0)out.write(buf,0,n);
+                    out.write(("\r\n--"+boundary+"--\r\n").getBytes(StandardCharsets.UTF_8));
                 }
                 int code=c.getResponseCode();runOnUiThread(()->toast(code>=200&&code<300?"فایل در سرور امن ثبت شد.":"بارگذاری سرور ناموفق بود؛ نسخه محلی حفظ شد."));
             }catch(Exception e){runOnUiThread(()->toast("ارتباط با سرور برقرار نشد؛ فایل محلی باقی ماند."));}finally{if(c!=null)c.disconnect();}
@@ -865,22 +905,133 @@ public class MainActivity extends Activity {
             }catch(Exception e){toast("ورود انجام نشد.");}
         }).setNegativeButton("انصراف",null).show();
     }
+    private String contentCategory(String mime){
+        String value=mime==null?"":mime.toLowerCase(Locale.ROOT);
+        if(value.startsWith("audio/"))return "audio";
+        if(value.startsWith("video/"))return "video";
+        if(value.startsWith("image/"))return "image";
+        if(value.equals("text/plain")||value.equals("application/epub+zip"))return "book";
+        if(value.equals("application/pdf")||value.contains("msword")||value.contains("wordprocessingml"))return "document";
+        return "other";
+    }
+    private String categoryLabel(String category){
+        switch(category){case "book":return "کتاب";case "audio":return "صوتی";case "video":return "ویدئو";case "document":return "سند";case "image":return "تصویر";default:return "سایر";}
+    }
+    private String readableSize(long bytes){
+        if(bytes<1024)return bytes+" بایت";
+        if(bytes<1024*1024)return String.format(Locale.US,"%.1f KB",bytes/1024.0);
+        return String.format(Locale.US,"%.1f MB",bytes/(1024.0*1024.0));
+    }
+    private void removeLocalContentItem(int index){
+        try{
+            JSONArray a=new JSONArray(p.getString("content_items","[]"));
+            if(index<0||index>=a.length())return;
+            a.remove(index);
+            p.edit().putString("content_items",a.toString()).apply();
+            toast("فایل از فهرست محلی حذف شد؛ فایل اصلی در حافظه دستگاه باقی می‌ماند.");
+            showPage("کتابخانه");
+        }catch(Exception e){toast("حذف از فهرست محلی انجام نشد.");}
+    }
     private void showContentLibrary(){
-        try{JSONArray a=new JSONArray(p.getString("content_items","[]"));
-            for(int i=0;i<a.length();i++){JSONObject o=a.getJSONObject(i);final String uri=o.optString("uri"), name=o.optString("name"), type=o.optString("type");
-                addButton(page,"باز کردن: "+name,()->{try{Intent v=new Intent(Intent.ACTION_VIEW);v.setDataAndType(Uri.parse(uri),type);v.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);startActivity(v);}catch(Exception e){toast("برنامه‌ای برای بازکردن این فایل پیدا نشد.");}});
+        try{
+            JSONArray a=new JSONArray(p.getString("content_items","[]"));
+            if(a.length()==0){page.addView(label("هنوز فایلی به کتابخانه محلی اضافه نشده است.",13,INK,false));return;}
+            page.addView(label("فایل‌های ذخیره‌شده روی این دستگاه",17,GREEN,true));
+            for(int i=0;i<a.length();i++){
+                JSONObject o=a.getJSONObject(i);
+                final int index=i;
+                final String uri=o.optString("uri"), name=o.optString("name","فایل"), type=o.optString("type","application/octet-stream");
+                addButton(page,"باز کردن: "+name,()->{
+                    try{Intent v=new Intent(Intent.ACTION_VIEW);v.setDataAndType(Uri.parse(uri),type);v.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);startActivity(v);}
+                    catch(Exception e){toast("برنامه‌ای برای بازکردن این فایل پیدا نشد.");}
+                });
+                addButton(page,"حذف از فهرست: "+name,()->new AlertDialog.Builder(this)
+                    .setTitle("حذف از کتابخانه محلی؟")
+                    .setMessage("فقط پیوند فایل از فهرست برنامه حذف می‌شود؛ فایل اصلی و نسخه سرور پاک نمی‌شوند.")
+                    .setPositiveButton("حذف",(d,w)->removeLocalContentItem(index))
+                    .setNegativeButton("انصراف",null).show());
             }
-        }catch(Exception ignored){}
+        }catch(Exception e){page.addView(label("فهرست فایل‌های محلی قابل خواندن نیست.",13,Color.RED,false));}
     }
     private void loadServerContent(){
         if(p.getString("auth_token","").isEmpty()){toast("برای مشاهده محتوای آنلاین وارد شوید.");return;}
+        final LinearLayout targetPage=page;
         requestJson("GET",p.getString("server_url","")+"/api/content",null,p.getString("auth_token",""),(res,err)->{
-            if(err!=null){toast("دریافت کتابخانه آنلاین ناموفق بود.");return;}
-            try{JSONArray a=res.getJSONArray("data");StringBuilder b=new StringBuilder();
-                for(int i=0;i<a.length();i++){JSONObject o=a.getJSONObject(i);b.append(o.optString("original_name")).append(" — ").append(o.optString("mime_type")).append("\n");}
-                new AlertDialog.Builder(this).setTitle("محتوای آنلاین ("+a.length()+")").setMessage(b.length()==0?"هنوز محتوایی منتشر نشده است.":b.toString()).setPositiveButton("بستن",null).show();
+            if(err!=null){toast("دریافت کتابخانه آنلاین ناموفق بود: "+err);return;}
+            if(page!=targetPage)return;
+            try{
+                JSONArray a=res.getJSONArray("data");
+                if(serverContentPanel!=null&&serverContentPanel.getParent()==targetPage)targetPage.removeView(serverContentPanel);
+                serverContentPanel=vertical();
+                serverContentPanel.addView(label("کتابخانه آنلاین ("+a.length()+" فایل)",18,GREEN,true));
+                if(a.length()==0)serverContentPanel.addView(label("هنوز محتوایی منتشر نشده است.",13,INK,false));
+                for(int i=0;i<a.length();i++){
+                    JSONObject o=a.getJSONObject(i);
+                    String id=o.optString("id"), name=o.optString("original_name","فایل");
+                    String mime=o.optString("mime_type","application/octet-stream");
+                    String category=o.optString("category","other");
+                    long size=o.optLong("size_bytes",0);
+                    String description=o.optString("description","");
+                    serverContentPanel.addView(label(categoryLabel(category)+" | "+name,15,GREEN,true));
+                    serverContentPanel.addView(label(mime+" | "+readableSize(size),12,INK,false));
+                    if(!description.isEmpty())serverContentPanel.addView(label(description,13,INK,false));
+                    addButton(serverContentPanel,"دانلود فایل: "+name,()->chooseServerDownload(id,name,mime));
+                    if(isAdmin())addButton(serverContentPanel,"حذف از سرور: "+name,()->confirmDeleteServerContent(id,name));
+                }
+                targetPage.addView(serverContentPanel);
             }catch(Exception e){toast("فهرست محتوای آنلاین نامعتبر است.");}
         });
+    }
+    private void chooseServerDownload(String id,String name,String mime){
+        pendingDownloadId=id;pendingDownloadName=name;pendingDownloadMime=mime;
+        Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType(mime==null||mime.isEmpty()?"application/octet-stream":mime);
+        String safe=name.replaceAll("[\\\\/:*?\"<>|]","_");
+        intent.putExtra(Intent.EXTRA_TITLE,safe.isEmpty()?"download":safe);
+        try{startActivityForResult(intent,DOWNLOAD_CONTENT);}
+        catch(Exception e){toast("انتخاب محل ذخیره فایل ممکن نشد.");}
+    }
+    private void downloadServerContentTo(Uri destination){
+        final String id=pendingDownloadId;
+        network.execute(()->{
+            HttpURLConnection c=null;String error=null;
+            try{
+                String base=p.getString("server_url","").replaceAll("/+$","");
+                c=(HttpURLConnection)new URL(base+"/api/content/"+java.net.URLEncoder.encode(id,"UTF-8")+"/download").openConnection();
+                c.setRequestMethod("GET");c.setConnectTimeout(15000);c.setReadTimeout(120000);
+                c.setRequestProperty("Authorization","Bearer "+p.getString("auth_token",""));
+                int code=c.getResponseCode();
+                if(code<200||code>=300){
+                    String message="دانلود ناموفق بود ("+code+")";
+                    try(InputStream in=c.getErrorStream()){
+                        if(in!=null){ByteArrayOutputStream b=new ByteArrayOutputStream();byte[] buf=new byte[2048];int n;while((n=in.read(buf))>0)b.write(buf,0,n);message=new String(b.toByteArray(),StandardCharsets.UTF_8);}
+                    }
+                    throw new IOException(message);
+                }
+                try(InputStream in=c.getInputStream();OutputStream out=getContentResolver().openOutputStream(destination,"w")){
+                    if(in==null||out==null)throw new IOException("مسیر ذخیره فایل در دسترس نیست.");
+                    byte[] buf=new byte[8192];int n;long total=0;
+                    while((n=in.read(buf))>0){total+=n;if(total>100L*1024L*1024L)throw new IOException("حجم فایل از سقف ۱۰۰ مگابایت بیشتر است.");out.write(buf,0,n);}
+                    out.flush();
+                }
+            }catch(Exception e){error=e.getMessage()==null?"دانلود فایل انجام نشد.":e.getMessage();}
+            finally{if(c!=null)c.disconnect();}
+            final String result=error;
+            runOnUiThread(()->{
+                if(result==null)toast("فایل «"+pendingDownloadName+"» ذخیره شد.");
+                else toast("دانلود ناموفق بود: "+result);
+                pendingDownloadId="";pendingDownloadName="";pendingDownloadMime="application/octet-stream";
+            });
+        });
+    }
+    private void confirmDeleteServerContent(String id,String name){
+        new AlertDialog.Builder(this).setTitle("حذف محتوای آنلاین؟")
+            .setMessage("فایل «"+name+"» از سرور و فهرست آنلاین همه کاربران حذف خواهد شد.")
+            .setPositiveButton("حذف",(d,w)->requestJson("DELETE",p.getString("server_url","")+"/api/admin/content/"+id,null,p.getString("auth_token",""),(res,err)->{
+                if(err!=null){toast("حذف فایل انجام نشد: "+err);return;}
+                toast("محتوا از سرور حذف شد.");loadServerContent();
+            })).setNegativeButton("انصراف",null).show();
     }
     private void aiAssistant(){
         page.addView(label("دستیار هوش مصنوعی دنیای فراوانی",23,GREEN,true));

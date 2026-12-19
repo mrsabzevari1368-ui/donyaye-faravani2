@@ -35,8 +35,12 @@ async function initDb() {
   await pool.query(`CREATE TABLE IF NOT EXISTS content (
     id UUID PRIMARY KEY, original_name TEXT NOT NULL, stored_name TEXT NOT NULL,
     mime_type TEXT NOT NULL, size_bytes BIGINT NOT NULL, uploaded_by BIGINT REFERENCES users(id),
+    category TEXT NOT NULL DEFAULT 'other', description TEXT NOT NULL DEFAULT '',
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   )`);
+  // Safe, additive migrations: existing library records and files are preserved.
+  await pool.query("ALTER TABLE content ADD COLUMN IF NOT EXISTS category TEXT NOT NULL DEFAULT 'other'");
+  await pool.query("ALTER TABLE content ADD COLUMN IF NOT EXISTS description TEXT NOT NULL DEFAULT ''");
 }
 function signToken(user) { return jwt.sign({ sub: String(user.id), role: user.role }, process.env.JWT_SECRET, { expiresIn: '7d', issuer: 'donyae-faravani' }); }
 async function requireAuth(req,res,next) {
@@ -99,18 +103,84 @@ app.post('/api/ai/chat', requireAuth, aiLimiter, async (req,res) => {
 });
 const uploadDir=path.join(__dirname,'uploads'); fs.mkdirSync(uploadDir,{recursive:true});
 const storage=multer.diskStorage({destination:uploadDir,filename:(req,file,cb)=>cb(null,crypto.randomUUID())});
+function inferCategory(mime) {
+  const value = String(mime || '').toLowerCase();
+  if (value.startsWith('audio/')) return 'audio';
+  if (value.startsWith('video/')) return 'video';
+  if (value.startsWith('image/')) return 'image';
+  if (value === 'text/plain' || value === 'application/epub+zip') return 'book';
+  if (value === 'application/pdf' || value.includes('msword') || value.includes('wordprocessingml')) return 'document';
+  return 'other';
+}
+function safeOriginalName(value) {
+  const normalized = String(value || 'file').replace(/\\/g, '/');
+  return path.posix.basename(normalized).replace(/[\r\n\0]/g, '_').slice(0, 180) || 'file';
+}
 const upload=multer({storage,limits:{fileSize:100*1024*1024},fileFilter:(req,file,cb)=>{
-  const ok=/^(application\/(pdf|epub\+zip|msword|vnd\.openxmlformats-officedocument\.wordprocessingml\.document)|text\/plain|audio\/|video\/|image\/)/.test(file.mimetype||''); cb(ok?null:new Error('نوع فایل پشتیبانی نمی‌شود.'),ok);
+  const mime=String(file.mimetype||'').toLowerCase();
+  const ok=/^(application\/(pdf|epub\+zip|msword|vnd\.openxmlformats-officedocument\.wordprocessingml\.document|zip)|text\/plain|audio\/[a-z0-9.+-]+|video\/[a-z0-9.+-]+|image\/[a-z0-9.+-]+)$/.test(mime);
+  cb(ok?null:new Error('نوع فایل پشتیبانی نمی‌شود.'),ok);
 }});
 app.post('/api/admin/content', requireAuth, requireAdmin, (req,res)=>upload.single('file')(req,res,async err=>{
   if(err)return res.status(400).json({error:err.message||'بارگذاری فایل ناموفق بود.'});
   if(!req.file)return res.status(400).json({error:'فایلی ارسال نشده است.'});
-  try{const id=crypto.randomUUID();const r=await pool.query('INSERT INTO content(id,original_name,stored_name,mime_type,size_bytes,uploaded_by) VALUES($1,$2,$3,$4,$5,$6) RETURNING id,original_name,mime_type,size_bytes,created_at',[id,path.basename(req.file.originalname).slice(0,180),req.file.filename,req.file.mimetype,req.file.size,req.user.id]);res.status(201).json({data:r.rows[0]});}
-  catch(e){fs.unlink(req.file.path,()=>{});console.error(e);res.status(500).json({error:'ثبت اطلاعات فایل ناموفق بود.'});}
+  try {
+    const id=crypto.randomUUID();
+    const allowedCategories=new Set(['book','audio','video','document','image','other']);
+    const requestedCategory=String(req.body.category||'').trim().toLowerCase();
+    const category=allowedCategories.has(requestedCategory)?requestedCategory:inferCategory(req.file.mimetype);
+    const description=String(req.body.description||'').trim().slice(0,500);
+    const originalName=safeOriginalName(req.file.originalname);
+    const r=await pool.query(
+      'INSERT INTO content(id,original_name,stored_name,mime_type,size_bytes,uploaded_by,category,description) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id,original_name,mime_type,size_bytes,category,description,created_at',
+      [id,originalName,req.file.filename,req.file.mimetype,req.file.size,req.user.id,category,description]
+    );
+    res.status(201).json({data:r.rows[0]});
+  } catch(e) {
+    fs.unlink(req.file.path,()=>{});
+    console.error(e);
+    res.status(500).json({error:'ثبت اطلاعات فایل ناموفق بود.'});
+  }
 }));
-app.get('/api/content', requireAuth, async (req,res)=>{const r=await pool.query('SELECT id,original_name,mime_type,size_bytes,created_at FROM content ORDER BY created_at DESC LIMIT 300');res.json({data:r.rows});});
+app.get('/api/content', requireAuth, async (req,res)=>{
+  try {
+    const r=await pool.query('SELECT id,original_name,mime_type,size_bytes,category,description,created_at FROM content ORDER BY created_at DESC LIMIT 300');
+    res.json({data:r.rows});
+  } catch(e) { console.error(e); res.status(500).json({error:'دریافت کتابخانه ناموفق بود.'}); }
+});
 app.get('/api/content/:id/download', requireAuth, async (req,res)=>{
-  try{const r=await pool.query('SELECT * FROM content WHERE id=$1',[req.params.id]);if(!r.rowCount)return res.status(404).json({error:'فایل پیدا نشد.'});const f=r.rows[0];const file=path.join(uploadDir,f.stored_name);if(!fs.existsSync(file))return res.status(404).json({error:'فایل روی سرور موجود نیست.'});res.setHeader('Content-Type',f.mime_type);res.setHeader('Content-Disposition',`attachment; filename*=UTF-8''${encodeURIComponent(f.original_name)}`);fs.createReadStream(file).pipe(res);}catch(e){res.status(400).json({error:'شناسه فایل نامعتبر است.'});}
+  try {
+    if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(req.params.id))
+      return res.status(400).json({error:'شناسه فایل نامعتبر است.'});
+    const r=await pool.query('SELECT * FROM content WHERE id=$1',[req.params.id]);
+    if(!r.rowCount)return res.status(404).json({error:'فایل پیدا نشد.'});
+    const f=r.rows[0];
+    if(!/^[0-9a-f-]{36}$/i.test(f.stored_name))return res.status(500).json({error:'مسیر فایل معتبر نیست.'});
+    const file=path.join(uploadDir,f.stored_name);
+    if(!fs.existsSync(file))return res.status(404).json({error:'فایل روی سرور موجود نیست.'});
+    res.setHeader('Content-Type',f.mime_type);
+    res.setHeader('Content-Length',String(f.size_bytes));
+    res.setHeader('X-Content-Type-Options','nosniff');
+    res.setHeader('Content-Disposition',`attachment; filename="download"; filename*=UTF-8''${encodeURIComponent(f.original_name)}`);
+    const stream=fs.createReadStream(file);
+    stream.on('error',e=>{console.error(e);if(!res.headersSent)res.status(500).json({error:'خواندن فایل ناموفق بود.'});else res.destroy(e);});
+    stream.pipe(res);
+  } catch(e) { console.error(e); res.status(500).json({error:'دریافت فایل ناموفق بود.'}); }
+});
+app.delete('/api/admin/content/:id', requireAuth, requireAdmin, async (req,res)=>{
+  try {
+    if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(req.params.id))
+      return res.status(400).json({error:'شناسه فایل نامعتبر است.'});
+    const r=await pool.query('SELECT stored_name FROM content WHERE id=$1',[req.params.id]);
+    if(!r.rowCount)return res.status(404).json({error:'فایل پیدا نشد.'});
+    const storedName=r.rows[0].stored_name;
+    await pool.query('DELETE FROM content WHERE id=$1',[req.params.id]);
+    if(/^[0-9a-f-]{36}$/i.test(storedName)) {
+      try { await fs.promises.unlink(path.join(uploadDir,storedName)); }
+      catch(e) { if(e.code!=='ENOENT') console.error('Content file cleanup failed',e); }
+    }
+    res.json({data:{id:req.params.id,deleted:true}});
+  } catch(e) { console.error(e); res.status(500).json({error:'حذف محتوا انجام نشد.'}); }
 });
 app.use((err,req,res,next)=>{console.error(err);res.status(500).json({error:'خطای داخلی سرور.'});});
 const port=Number(process.env.PORT||8080);
