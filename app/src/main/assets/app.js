@@ -18,7 +18,28 @@ function saveGratitude(){const v=$('gratitude').value.trim();if(!v)return toast(
 function renderRewards(){$('rewardScore').textContent=fa(data.score);$('rewardList').innerHTML=[10,50,100,250].map(n=>`<div class="entry">${n} امتیاز — ${data.score>=n?'دریافت‌شده':'قفل'}</div>`).join('');$('dreamList').innerHTML=data.dreams.map(x=>`<div class="entry">🌟 ${esc(x)}</div>`).join('')}function addDream(){const v=$('dreamInput').value.trim();if(!v)return;data.dreams.push(v);$('dreamInput').value='';save();renderRewards()}
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function setChannel(c){channel=c;$('emailField').hidden=c!=='email';$('phoneField').hidden=c!=='sms';$('authMsg').textContent='روش ورود: '+(c==='email'?'ایمیل':'پیامک')}
-async function checkServer(){if(!apiBase()){$('status').textContent='● سرور تنظیم نشده';return}try{const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),12000);const r=await fetch(apiBase()+'/health',{signal:controller.signal});clearTimeout(timeout);if(!r.ok)throw 0;$('status').textContent='● سرور آنلاین';$('status').style.color='#b8fff0';loadPublicConfig()}catch(e){$('status').textContent='● سرور در دسترس نیست';$('status').style.color='#ffe1a8'}}
+async function checkServer(){
+  const status=$('status');
+  if(!apiBase()){
+    status.textContent='● سرور تنظیم نشده';
+    return;
+  }
+  const controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),15000);
+  try{
+    const r=await fetch(apiBase()+'/health',{signal:controller.signal,cache:'no-store'});
+    if(!r.ok)throw new Error('HTTP '+r.status);
+    status.textContent='● سرور آنلاین';
+    status.style.color='#b8fff0';
+    loadPublicConfig();
+  }catch(e){
+    console.error('Server connection error:',e);
+    status.textContent='● خطا: '+(e.name||'Error')+' - '+(e.message||'نامشخص');
+    status.style.color='#ffe1a8';
+  }finally{
+    clearTimeout(timeout);
+  }
+}
 async function loadPublicConfig(){try{const r=await fetch(apiBase()+'/api/config/public');const j=await r.json();if(j.data&&j.data.welcome){document.querySelector('.hero div').textContent=String(j.data.welcome).replace(/^"|"$/g,'')}}catch(e){}}
 async function requestOtp(){try{const b={channel};if(channel==='email')b.email=$('authEmail').value.trim();else b.phone=$('authPhone').value.trim();const r=await api('/api/auth/request-otp',b);$('authMsg').textContent=r.message||'کد ارسال شد.';toast('کد تأیید ارسال شد.')}catch(e){$('authMsg').textContent=e.message;toast(e.message)}}
 async function verifyOtp(){
