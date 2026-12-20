@@ -12,8 +12,8 @@ public class MainActivity extends Activity {
     @SuppressLint("SetJavaScriptEnabled")
     @Override public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        getWindow().setStatusBarColor(android.graphics.Color.rgb(8, 77, 190));
-        getWindow().setNavigationBarColor(android.graphics.Color.rgb(8, 77, 190));
+        getWindow().setStatusBarColor(android.graphics.Color.rgb(6, 75, 56));
+        getWindow().setNavigationBarColor(android.graphics.Color.rgb(6, 75, 56));
         webView = new WebView(this);
         setContentView(webView);
         WebViewAssetLoader loader = new WebViewAssetLoader.Builder()

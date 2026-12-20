@@ -858,8 +858,10 @@ app.patch('/api/admin/content/:id', requireAuth, requireAdmin, async (req,res)=>
     const title=req.body.title===undefined?null:String(req.body.title).trim().slice(0,180);
     const description=req.body.description===undefined?null:String(req.body.description).trim().slice(0,2000);
     const category=req.body.category===undefined?null:String(req.body.category).trim().slice(0,40);
-    if(published===null&&title===null&&description===null&&category===null)return res.status(400).json({error:'تغییری ارسال نشده است.'});
-    const r=await pool.query('UPDATE content SET title=COALESCE($2,title),description=COALESCE($3,description),category=COALESCE($4,category),published=COALESCE($5,published),updated_at=NOW() WHERE id=$1 RETURNING *',[req.params.id,title,description,category,published]);
+    const bodyText=req.body.body_text===undefined?null:String(req.body.body_text);
+    if(bodyText!==null&&bodyText.length>100000)return res.status(413).json({error:'متن درس بیش از حد مجاز است.'});
+    if(published===null&&title===null&&description===null&&category===null&&bodyText===null)return res.status(400).json({error:'تغییری ارسال نشده است.'});
+    const r=await pool.query('UPDATE content SET title=COALESCE($2,title),description=COALESCE($3,description),category=COALESCE($4,category),published=COALESCE($5,published),body_text=COALESCE($6,body_text),updated_at=NOW() WHERE id=$1 RETURNING *',[req.params.id,title,description,category,published,bodyText]);
     if(!r.rowCount)return res.status(404).json({error:'محتوا پیدا نشد.'});res.json({data:contentFields(r.rows[0])});
   }catch(e){console.error(e);res.status(500).json({error:'ویرایش محتوا انجام نشد.'});}
 });

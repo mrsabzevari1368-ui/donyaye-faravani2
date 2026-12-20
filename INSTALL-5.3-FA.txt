@@ -1,0 +1,25 @@
+دنیای فراوانی — بسته به‌روزرسانی نسخه 5.3.0
+
+این بسته برای اعمال روی مخزن موجود پروژه ساخته شده است؛ APK نیست.
+
+مراحل نصب با Termux:
+1) فایل ZIP را در پوشه Downloads گوشی قرار دهید.
+2) در Termux اجرا کنید:
+   cd ~/faravani-project
+   unzip -o ~/storage/downloads/faravani-v5.3.0-final-update.zip -d ~/faravani-project
+3) بررسی کنید:
+   node --check app/src/main/assets/app.js
+   node --check server/server.js
+   git diff --check
+4) سپس تغییرات را ارسال کنید:
+   git add app server/server.js .github/workflows/build-apk.yml
+   git commit -m "Build Donyae Faravani 5.3.0"
+   git push origin main
+5) در GitHub بخش Actions، اجرای Build Donyae Faravani APK را باز کنید و پس از موفقیت، Artifact با نام DonyaeFaravani-v5.3.0-debug-apk را دریافت کنید.
+
+مهم:
+- versionName برابر 5.3.0 و versionCode برابر 23 است.
+- مسیر احراز هویت /api/auth/me در نسخه سرور موجود است.
+- مبلغ روزانه در تنظیمات قابل تغییر است و به‌صورت خودکار از کیف پول کم نمی‌شود.
+- عکس خریدها فشرده و روی همان دستگاه نگهداری می‌شوند؛ برای جلوگیری از ارسال فایل تصویری حجیم به API، عکس‌ها در همگام‌سازی سرور فرستاده نمی‌شوند.
+- هیچ رمز، کلید API یا متغیر محیطی محرمانه‌ای در این بسته قرار ندارد.
