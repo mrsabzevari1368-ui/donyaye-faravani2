@@ -96,6 +96,67 @@ function addPillar(x,z){
  scene.add(p);
 }
 
+
+function cityBuilding(x,z,w,d,h,color){
+  const g=new THREE.Group();
+  const body=mat(color,.28,.38);
+  const glass=mat(0x9bd6c0,.45,.22);
+  const roof=mat(0xd9b45f,.65,.25);
+  addBox(g,w,h,d,0,h/2,0,body);
+  addBox(g,w+.07,.09,d+.07,0,h+.045,0,roof);
+  const cols=w>.8?3:2;
+  const rows=Math.max(2,Math.floor(h/.28));
+  for(let r=0;r<rows;r++){
+    for(let c=0;c<cols;c++){
+      const wx=(c-(cols-1)/2)*(w/(cols+.25));
+      const wy=.22+r*(h/(rows+.2));
+      addBox(g,.105,.105,.025,wx,wy,d/2+.014,glass);
+      addBox(g,.105,.105,.025,wx,wy,-d/2-.014,glass);
+    }
+  }
+  g.position.set(x,.27,z);
+  scene.add(g);
+}
+function cityTree(x,z){
+  const g=new THREE.Group();
+  const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.055,.075,.32,10),mat(0x80502b));
+  trunk.position.y=.16;g.add(trunk);
+  const crown=new THREE.Mesh(new THREE.SphereGeometry(.22,14,12),mat(0x2d9a61,.05,.8));
+  crown.position.y=.43;crown.scale.y=1.25;g.add(crown);
+  g.position.set(x,.27,z);scene.add(g);
+}
+function buildCity(){
+  const road=mat(0x173d32,.12,.8);
+  const line=mat(0xd9b45f,.55,.3);
+  addBox(scene,7.1,.035,.34,0,.275,0,road);
+  addBox(scene,.34,.035,7.1,0,.278,0,road);
+  for(let i=-3;i<=3;i+=.5){
+    addBox(scene,.16,.012,.025,i,.30,0,line);
+    addBox(scene,.025,.012,.16,0,.30,i,line);
+  }
+  const buildings=[
+    [-2.9,-2.75,.72,.68,1.25,0xe8dfc8],
+    [-1.85,-2.85,.62,.65,.88,0xc5d9c9],
+    [-.85,-2.85,.62,.68,1.48,0xe6d6ad],
+    [.85,-2.85,.62,.68,1.05,0xb7d3c5],
+    [1.85,-2.85,.62,.65,1.38,0xe4c98f],
+    [2.9,-2.75,.72,.68,.95,0xc8d7c7],
+    [-3,-1.55,.65,.7,.82,0xd7e3d6],
+    [3,-1.55,.65,.7,1.22,0xe9d9b8],
+    [-3,1.55,.65,.7,1.15,0xe8d8b5],
+    [3,1.55,.65,.7,.88,0xc2d9ca],
+    [-2.9,2.75,.72,.68,1.4,0xc5d9c9],
+    [-1.85,2.85,.62,.65,1.02,0xe6d6ad],
+    [-.85,2.85,.62,.68,1.3,0xd6e2d4],
+    [.85,2.85,.62,.68,.9,0xe5d2a7],
+    [1.85,2.85,.62,.65,1.45,0xc2d9ca],
+    [2.9,2.75,.72,.68,1.12,0xe8dfc8]
+  ];
+  buildings.forEach(v=>cityBuilding(...v));
+  [[-2.25,-1.55],[2.25,-1.55],[-2.25,1.55],[2.25,1.55]].forEach(v=>cityTree(v[0],v[1]));
+  [[-3.55,0],[3.55,0],[0,-3.55],[0,3.55]].forEach(v=>addPillar(v[0],v[1]));
+}
+
 function buildBoard(){
  const floor=new THREE.Mesh(
   new THREE.PlaneGeometry(200,200),
@@ -116,7 +177,8 @@ function buildBoard(){
  const inner=addBox(scene,7.95,.025,7.95,0,.235,0,mat(0x0a6749,.15,.55));
  inner.receiveShadow=true;
 
- const plaque=addBox(scene,4.7,.12,2.1,0,.34,0,mat(0x123e30,.55,.3));
+ buildCity();
+  const plaque=addBox(scene,4.7,.12,2.1,0,.34,0,mat(0x123e30,.55,.3));
  plaque.receiveShadow=true;
 
  const logo=textSprite('دنیای فراوانی',{color:'#f9e3a5',font:'bold 58px sans-serif',width:4.2,height:1.05});
