@@ -282,6 +282,43 @@ function mailer() {
   });
 }
 
+
+async function sendEmailOtp(email, code) {
+  const url = process.env.MAIL_API_URL;
+  const secret = process.env.MAIL_API_SECRET;
+
+  if (url && secret) {
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ secret, email, code })
+    });
+
+    const raw = await response.text();
+    let result;
+    try {
+      result = JSON.parse(raw);
+    } catch {
+      throw new Error('Invalid response from Gmail Apps Script');
+    }
+
+    if (!response.ok || !result.ok) {
+      throw new Error(result.error || 'Gmail email sending failed');
+    }
+    return;
+  }
+
+  const transport = mailer();
+  if (!transport) throw new Error('Email service is not configured');
+
+  await transport.sendMail({
+    from: process.env.SMTP_FROM || process.env.SMTP_USER,
+    to: email,
+    subject: 'کد ورود دنیای فراوانی',
+    text: `کد ورود شما: ${code}\nاین کد تا ۱۰ دقیقه معتبر است.`
+  });
+}
+
 async function sendSmsOtp(phone) {
   const {
     TWILIO_ACCOUNT_SID: sid,
@@ -350,14 +387,6 @@ app.post('/api/auth/request-otp', authLimiter, async (req, res) => {
         return res.status(400).json({ error: 'ایمیل معتبر وارد کنید.' });
       }
 
-      const transport = mailer();
-
-      if (!transport) {
-        return res.status(503).json({
-          error: 'ارسال ایمیل هنوز در تنظیمات سرور فعال نشده است.'
-        });
-      }
-
       const code = String(crypto.randomInt(100000, 1000000));
 
       await pool.query('DELETE FROM auth_otps WHERE email=$1', [email]);
@@ -367,12 +396,7 @@ app.post('/api/auth/request-otp', authLimiter, async (req, res) => {
         [email, otpHash(code)]
       );
 
-      await transport.sendMail({
-        from: process.env.SMTP_FROM || process.env.SMTP_USER,
-        to: email,
-        subject: 'کد ورود دنیای فراوانی',
-        text: `کد ورود شما: ${code}\nاین کد تا ۱۰ دقیقه معتبر است.`
-      });
+      await sendEmailOtp(email, code);
 
       return res.json({ message: 'کد تأیید به ایمیل شما ارسال شد.' });
     }
