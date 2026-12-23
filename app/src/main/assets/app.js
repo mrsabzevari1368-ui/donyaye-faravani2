@@ -1,9 +1,9 @@
 const $=id=>document.getElementById(id);const fa=n=>Number(n||0).toLocaleString(localStorage.getItem('df_lang')==='en'?'en-US':'fa-IR');
 const store={get(){try{return JSON.parse(localStorage.getItem('df5')||'{}')}catch(e){return{}}},set(k,v){const d=this.get();d[k]=v;localStorage.setItem('df5',JSON.stringify(d));}};
-let data=store.get();data.transactions=data.transactions||[];data.notes=data.notes||[];data.days=data.days||{};data.score=data.score||0;data.period=data.period||100;data.dailyAmount=Number(data.dailyAmount||0);data.dreams=data.dreams||[];data.gratitude=data.gratitude||[];data.game=data.game||null;let pendingPurchasePhoto=null;let channel='email',token=localStorage.getItem('df_token')||'',role=localStorage.getItem('df_role')||'user';
+let data=store.get();data.transactions=data.transactions||[];data.notes=data.notes||[];data.days=data.days||{};data.score=data.score||0;data.period=data.period||100;data.dailyAmount=Number(data.dailyAmount||0);data.dreams=data.dreams||[];data.gratitude=data.gratitude||[];data.gratitude21=data.gratitude21||[];data.game=data.game||null;let pendingPurchasePhoto=null;let channel='email',token=localStorage.getItem('df_token')||'',role=localStorage.getItem('df_role')||'user';
 function apiBase(){return 'https://donyae-faravani-api.onrender.com'}async function api(path,body,method='POST'){const base=apiBase();if(!base)throw Error('ابتدا نشانی سرور HTTPS را در تنظیمات وارد کنید.');const r=await fetch(base+path,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},...(body?{body:JSON.stringify(body)}:{})});let j={};try{j=await r.json()}catch(e){}if(!r.ok)throw Error(j.error||('خطای سرور '+r.status));return j}
 function toast(t){const e=$('toast');e.textContent=t;e.style.display='block';setTimeout(()=>e.style.display='none',2600)}function show(id){document.querySelectorAll('.page').forEach(x=>x.classList.remove('active'));$(id).classList.add('active');window.scrollTo(0,0);if(id==='wallet')renderTransactions();if(id==='progress')renderProgress();if(id==='rewards')renderRewards();if(id==='monopoly')renderGame();}
-function save(){store.set('transactions',data.transactions);store.set('days',data.days);store.set('score',data.score);store.set('period',data.period);store.set('dailyAmount',data.dailyAmount);store.set('notes',data.notes);store.set('dreams',data.dreams);store.set('gratitude',data.gratitude);store.set('game',data.game);updateHome();syncState()}
+function save(){store.set('transactions',data.transactions);store.set('days',data.days);store.set('score',data.score);store.set('period',data.period);store.set('dailyAmount',data.dailyAmount);store.set('notes',data.notes);store.set('dreams',data.dreams);store.set('gratitude',data.gratitude);store.set('gratitude21',data.gratitude21||[]);store.set('gratitude21',data.gratitude21);store.set('game',data.game);updateHome();syncState()}
 function totalIn(){return data.transactions.filter(x=>x.type==='in').reduce((a,x)=>a+x.amount,0)}function balance(){return data.transactions.reduce((a,x)=>a+(x.type==='in'?x.amount:-x.amount),0)}function updateHome(){const completed=Object.keys(data.days).filter(k=>data.days[k]).length;const en=localStorage.getItem('df_lang')==='en';$('balance').textContent=fa(balance())+(en?' Toman':' تومان');$('dayLabel').textContent=en?`Day ${fa(Math.min(completed+1,data.period))} of ${fa(data.period)}`:'روز '+fa(Math.min(completed+1,data.period))+' از '+fa(data.period);$('today').textContent=new Date().toLocaleDateString(en?'en-IE':'fa-IR');const amountLabel=$('dailyAmountLabel');if(amountLabel)amountLabel.textContent=data.dailyAmount>0?(en?'Daily practice amount: ':'مبلغ تمرین روزانه: ')+fa(data.dailyAmount)+(en?' Toman':' تومان'):(en?'Daily amount not set':'مبلغ روزانه تنظیم نشده است');const amountInput=$('dailyAmountInput');if(amountInput&&document.activeElement!==amountInput)amountInput.value=data.dailyAmount||'';}
 async function addTransaction(){const amount=Number($('txAmount').value);if(!Number.isFinite(amount)||amount<=0)return toast('مبلغ معتبر وارد کنید.');let photo=pendingPurchasePhoto;if($('purchasePhoto')&&$('purchasePhoto').files[0]&&!photo){try{photo=await compressPurchasePhoto($('purchasePhoto').files[0]);}catch(e){return toast(e.message)}}data.transactions.unshift({id:Date.now(),type:$('txType').value,amount,note:$('txNote').value.trim(),date:new Date().toISOString(),photo:photo||null});$('txAmount').value='';$('txNote').value='';if($('purchasePhoto'))$('purchasePhoto').value='';pendingPurchasePhoto=null;if($('purchasePhotoPreview')){$('purchasePhotoPreview').innerHTML='';$('purchasePhotoPreview').hidden=true;}save();renderTransactions();toast('خرید امروز ثبت شد.');}
 function compressPurchasePhoto(file){return new Promise((resolve,reject)=>{if(!file.type.startsWith('image/'))return reject(new Error('فقط فایل تصویری انتخاب کنید.'));if(file.size>8*1024*1024)return reject(new Error('حجم عکس باید کمتر از ۸ مگابایت باشد.'));const reader=new FileReader();reader.onerror=()=>reject(new Error('خواندن عکس انجام نشد.'));reader.onload=()=>{const img=new Image();img.onerror=()=>reject(new Error('تصویر معتبر نیست.'));img.onload=()=>{const max=800,scale=Math.min(1,max/Math.max(img.width,img.height)),canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale));canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);const dataUrl=canvas.toDataURL('image/jpeg',0.58);if(dataUrl.length>450000)return reject(new Error('حجم عکس پس از فشرده‌سازی هنوز زیاد است؛ عکس کوچک‌تری انتخاب کنید.'));resolve(dataUrl);};img.src=reader.result;};reader.readAsDataURL(file);});}
@@ -183,7 +183,7 @@ function applyRoleUI(){const isAdmin=!!(currentUser&&currentUser.role==='admin')
 function updateHome(){const completed=Object.keys(data.days).filter(k=>data.days[k]).length;const en=localStorage.getItem('df_lang')==='en';$('balance').textContent=fa(balance())+(en?' Toman':' تومان');$('dayLabel').textContent=en?`Day ${fa(Math.min(completed+1,data.period))} of ${fa(data.period)}`:'روز '+fa(Math.min(completed+1,data.period))+' از '+fa(data.period);$('today').textContent=new Date().toLocaleDateString(en?'en-IE':'fa-IR');const amountLabel=$('dailyAmountLabel');if(amountLabel)amountLabel.textContent=data.dailyAmount>0?(en?'Daily practice amount: ':'مبلغ پایه روزانه: ')+moneyText(data.dailyAmount,data.dailyCurrency||'IRT'):(en?'Daily amount not set':'مبلغ روزانه تنظیم نشده است');const amountInput=$('dailyAmountInput');if(amountInput&&document.activeElement!==amountInput)amountInput.value=data.dailyAmount||'';if($('dailyCurrency'))$('dailyCurrency').value=data.dailyCurrency||'IRT';}
 function saveDailyAmount(){const amount=Number($('dailyAmountInput').value);if(!Number.isFinite(amount)||amount<0)return toast('مبلغ روزانه معتبر وارد کنید.');data.dailyAmount=amount;data.dailyCurrency=$('dailyCurrency').value||'IRT';store.set('dailyAmount',amount);store.set('dailyCurrency',data.dailyCurrency);save();updateHome();toast('مبلغ پایه روزانه ذخیره شد.');}
 
-function save(){store.set('transactions',data.transactions);store.set('days',data.days);store.set('score',data.score);store.set('period',data.period);store.set('dailyAmount',data.dailyAmount);store.set('dailyCurrency',data.dailyCurrency||'IRT');store.set('notes',data.notes);store.set('dreams',data.dreams);store.set('gratitude',data.gratitude);store.set('game',data.game);store.set('abundanceGame',data.abundanceGame||null);updateHome();syncState()}
+function save(){store.set('transactions',data.transactions);store.set('days',data.days);store.set('score',data.score);store.set('period',data.period);store.set('dailyAmount',data.dailyAmount);store.set('dailyCurrency',data.dailyCurrency||'IRT');store.set('notes',data.notes);store.set('dreams',data.dreams);store.set('gratitude',data.gratitude);store.set('gratitude21',data.gratitude21||[]);store.set('game',data.game);store.set('abundanceGame',data.abundanceGame||null);updateHome();syncState()}
 
 
 /* ========================= Donyae Faravani 5.5 =========================
@@ -477,6 +477,7 @@ function show(id) {
   if (id === 'rewards') renderRewards();
   if (id === 'monopoly') renderGame();
   if (id === 'abundance') renderAbundance();
+  if (id === 'mind') renderGratitude21();
   updateHome();
   renderProgress();
 }
@@ -569,4 +570,77 @@ async function renameAdminUser(id) {
     await loadUsers();
     toast('نام کاربر تغییر کرد.');
   } catch (e) { toast(e.message); }
+}
+
+
+/* دفتر شکرگزاری ۲۱ روزه */
+function toggleGratitudeInfo(){
+  const el=$('gratitudeInfo');
+  if(el)el.hidden=!el.hidden;
+}
+function toggleAbundanceInfo(){
+  const el=$('abundanceInfo');
+  if(el)el.hidden=!el.hidden;
+}
+function renderGratitude21(){
+  data.gratitude21=data.gratitude21||[];
+  const entries=data.gratitude21;
+  const last=entries[entries.length-1];
+  const active=last&&!last.nightReviewed?last:null;
+  const day=active?entries.length:entries.length+1;
+  const dayEl=$('gratitudeDay');
+  if(dayEl)dayEl.textContent=day>21?'دوره ۲۱ روزه به پایان رسیده است':('روز '+day+' از ۲۱');
+  for(let n=1;n<=5;n++){
+    const field=$('gratitudeItem'+n);
+    if(field)field.value=active&&active.morning?active.morning[n-1]||'':'';
+  }
+  const night=$('gratitudeNightArea');
+  if(night)night.hidden=!active;
+  const status=$('gratitudeStatus');
+  if(status){
+    if(entries.length>=21&&last&&last.nightReviewed)status.textContent='تبریک! دوره ۲۱ روزه شکرگزاری را کامل کردید.';
+    else if(active)status.textContent='پنج موهبت امروز ثبت شده است. مرور شبانه را انجام دهید.';
+    else status.textContent='برای شروع روز '+day+'، پنج موهبت صبحگاهی خود را ثبت کنید.';
+  }
+  const history=$('gratitudeHistory');
+  if(history)history.innerHTML=entries.map((e,i)=>
+    '<div class="entry"><span>روز '+(i+1)+' · '+(e.morning||[]).map(esc).join('، ')+'</span><small>'+(e.nightReviewed?'مرور شبانه انجام شد':'در انتظار مرور شبانه')+'</small></div>'
+  ).join('')||'<p>هنوز موردی ثبت نشده است.</p>';
+}
+function saveGratitudeMorning(){
+  data.gratitude21=data.gratitude21||[];
+  const entries=data.gratitude21;
+  const last=entries[entries.length-1];
+  const values=[];
+  for(let n=1;n<=5;n++){
+    const field=$('gratitudeItem'+n);
+    values.push(field?field.value.trim():'');
+  }
+  if(values.some(v=>!v))return toast('لطفاً هر پنج موهبت را وارد کنید.');
+  if(entries.length>=21&&last&&last.nightReviewed)return toast('دوره ۲۱ روزه شما کامل شده است.');
+  if(last&&!last.nightReviewed)last.morning=values;
+  else entries.push({morning:values,nightReviewed:false,date:new Date().toISOString()});
+  save();
+  renderGratitude21();
+  toast('پنج موهبت صبحگاهی ذخیره شد.');
+}
+function completeGratitudeNight(){
+  const entries=data.gratitude21||[];
+  const last=entries[entries.length-1];
+  if(!last||last.nightReviewed)return toast('ابتدا پنج موهبت صبحگاهی را ثبت کنید.');
+  last.nightReviewed=true;
+  save();
+  renderGratitude21();
+  toast('مرور شبانه ثبت شد. خدا را شکر ❤️');
+}
+function saveGratitudeNote(){
+  const field=$('gratitudeNote');
+  const value=field?field.value.trim():'';
+  if(!value)return toast('لطفاً یادداشت خود را بنویسید.');
+  data.notes=data.notes||[];
+  data.notes.unshift({text:value,date:new Date().toISOString()});
+  save();
+  field.value='';
+  if(typeof renderNotes==='function')renderNotes();
+  toast('یادداشت در بخش یادداشت‌ها ذخیره شد.');
 }

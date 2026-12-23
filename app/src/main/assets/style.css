@@ -194,3 +194,12 @@ nav button{
 .board-stage{height:430px!important;min-height:430px;overflow:hidden!important;perspective:none!important;background:radial-gradient(ellipse,#f8efd9,#bcae8c)!important}
 .board-stage.monopoly-3d-active #board{display:none!important}
 #board3dCanvas{display:block;position:absolute;inset:0;width:100%;height:100%;z-index:2}
+
+
+/* دفتر شکرگزاری و راهنمای بازی */
+.gratitude-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.gratitude-heading h2{margin:12px 0}
+.info-trigger{width:48px;height:48px;min-width:48px;padding:4px!important;border-radius:50%!important;font-size:25px!important;background:linear-gradient(145deg,#fff1c5,#d6aa4d)!important;box-shadow:0 5px 13px #73551d45,inset 0 2px 4px #fff!important}
+.info-panel{background:linear-gradient(145deg,#fff9e7,#f1e4c2);border:1px solid #d5b66e;border-right:4px solid #b18b3b;border-radius:15px;padding:15px;margin:10px 0 15px;line-height:2;color:#38513f}
+.gratitude-day{font-size:20px;font-weight:900;color:#07543c;margin-bottom:12px}
+#gratitudeHistory .entry{display:block;line-height:1.9}
