@@ -189,3 +189,8 @@ nav button{
 .board .square.bot b{color:#9a4c22;text-shadow:0 1px #fff;font-size:15px;}
 .dice-cube{transform:translateZ(14px) rotateX(-8deg);box-shadow:0 5px 0 #b6a47e,0 9px 13px #16271e44,inset 0 2px 0 #fff;}
 @media(max-width:600px){.board{transform:rotateX(30deg) rotateZ(-1deg) translateY(-2px);}}
+
+/* Real WebGL 3D Monopoly board */
+.board-stage{height:430px!important;min-height:430px;overflow:hidden!important;perspective:none!important;background:radial-gradient(ellipse,#f8efd9,#bcae8c)!important}
+.board-stage #board{display:none!important}
+#board3dCanvas{display:block;position:absolute;inset:0;width:100%;height:100%;z-index:2}
