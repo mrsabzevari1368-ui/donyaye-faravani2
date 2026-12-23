@@ -456,6 +456,54 @@ app.post('/api/auth/request-otp', authLimiter, async (req, res) => {
   }
 });
 
+
+// Password recovery: verify the one-time code and update an existing account only.
+app.post('/api/auth/reset-password', authLimiter, async (req, res) => {
+  try {
+    const channel = String(req.body.channel || 'email');
+    const code = String(req.body.code || '').trim();
+    const password = req.body.password;
+    if (!/^\d{6}$/.test(code) || !validPassword(password)) {
+      return res.status(400).json({ error: 'کد شش‌رقمی و رمز جدید حداقل ۸ نویسه‌ای لازم است.' });
+    }
+
+    let identity, field;
+    if (channel === 'email') {
+      identity = cleanEmail(req.body.email);
+      field = 'email';
+      const q = await pool.query(
+        'SELECT * FROM auth_otps WHERE email=$1 AND expires_at>NOW() ORDER BY created_at DESC LIMIT 1',
+        [identity]
+      );
+      if (!q.rowCount || q.rows[0].attempts >= 5 ||
+          !crypto.timingSafeEqual(Buffer.from(q.rows[0].code_hash), Buffer.from(otpHash(code)))) {
+        if (q.rowCount) await pool.query('UPDATE auth_otps SET attempts=attempts+1 WHERE id=$1', [q.rows[0].id]);
+        return res.status(401).json({ error: 'کد بازیابی نادرست یا منقضی شده است.' });
+      }
+      await pool.query('DELETE FROM auth_otps WHERE email=$1', [identity]);
+    } else if (channel === 'sms') {
+      identity = String(req.body.phone || '').trim();
+      field = 'phone';
+      if (!/^\+[1-9]\d{7,14}$/.test(identity) || !await checkSmsOtp(identity, code)) {
+        return res.status(401).json({ error: 'کد پیامکی نادرست یا منقضی شده است.' });
+      }
+    } else {
+      return res.status(400).json({ error: 'روش بازیابی نامعتبر است.' });
+    }
+
+    const found = await pool.query(`SELECT id,disabled FROM users WHERE ${field}=$1`, [identity]);
+    if (!found.rowCount || found.rows[0].disabled) {
+      return res.status(404).json({ error: 'حساب فعالی با این مشخصات پیدا نشد.' });
+    }
+    const hash = await bcrypt.hash(password, 12);
+    await pool.query('UPDATE users SET password_hash=$1 WHERE id=$2', [hash, found.rows[0].id]);
+    return res.json({ ok: true, message: 'رمز عبور با موفقیت تغییر کرد.' });
+  } catch (e) {
+    console.error('Password recovery:', e);
+    return res.status(500).json({ error: 'بازیابی رمز عبور انجام نشد.' });
+  }
+});
+
 app.post('/api/auth/verify-otp', authLimiter, async (req, res) => {
   try {
     const channel = String(req.body.channel || 'email');
@@ -507,7 +555,7 @@ app.post('/api/auth/verify-otp', authLimiter, async (req, res) => {
     }
 
     let q = await pool.query(
-      `SELECT id,email,phone,display_name,role,disabled FROM users WHERE ${field}=$1`,
+      `SELECT id,email,phone,password_hash,display_name,role,disabled FROM users WHERE ${field}=$1`,
       [identity]
     );
 
@@ -545,7 +593,8 @@ app.post('/api/auth/verify-otp', authLimiter, async (req, res) => {
         name: u.display_name,
         role: u.role,
         email: u.email || '',
-        phone: u.phone || ''
+        phone: u.phone || '',
+        needs_password_setup: !u.password_hash
       }
     });
 

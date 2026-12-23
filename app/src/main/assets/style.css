@@ -13,3 +13,57 @@ body.english{font-family:Arial,Roboto,sans-serif}body.english .admin-notice{bord
 
 /* v5.4 premium game surfaces */
 .notice{background:#edf5ef;border:1px solid #d5e6d8;border-right:4px solid #b18b3b;border-radius:12px;padding:12px;margin:10px 0;color:#315b48;font-size:13px}.ab-hero{background:radial-gradient(circle at 90% 0,#2a9b70,#064b38 65%,#032d22);color:#fff;border:1px solid #c9a449;border-radius:22px;padding:20px;margin:12px 0;box-shadow:0 12px 28px #064b3830}.ab-hero strong{display:block;font-size:27px;color:#ffedb9;margin:8px 0}.ab-progress{height:10px;background:#ffffff35;border-radius:9px;overflow:hidden;margin:12px 0}.ab-progress i{display:block;height:100%;width:0;background:linear-gradient(90deg,#f4d985,#fff0b8);border-radius:9px}.ab-balance{display:flex;align-items:center;justify-content:space-between;background:#ffffff16;border:1px solid #ffffff30;padding:12px;border-radius:13px}.ab-balance b{font-size:20px;color:#ffedb9}.board{background:linear-gradient(135deg,#e9e1ca,#b9ae91);padding:7px;border:2px solid #c8a552;border-radius:18px;box-shadow:0 8px 22px #273b2926}.square{background:linear-gradient(145deg,#fffefa,#eee8d9);border:1px solid #d8cfb8;min-height:64px;border-radius:7px;font-weight:700}.square.me{outline:3px solid #087653;box-shadow:0 0 0 4px #c9a44966}.square.bot{box-shadow:inset 0 0 0 3px #c9a449}.gameinfo{background:linear-gradient(110deg,#064b38,#087653);color:#fff;border:1px solid #c9a449;border-radius:14px}.gameinfo b{color:#ffedb9}.gameactions button{border:1px solid #c9a449;background:linear-gradient(145deg,#fff4cf,#e7cf8d);font-weight:800}
+
+/* Version 5.5 — unified tactile 3D visual system across every screen */
+:root{--depth-1:0 3px 0 rgba(5,44,32,.10),0 8px 18px rgba(5,44,32,.12);--depth-2:0 5px 0 rgba(4,49,35,.16),0 12px 24px rgba(4,49,35,.16);--gold-hi:#ffe7a0;--gold-lo:#98712c}
+body{background:radial-gradient(ellipse at 12% 0%,#e6f4eb 0,#f4f0e4 42%,#e7e1d1 100%);background-attachment:fixed}
+header{box-shadow:0 7px 0 rgba(3,55,39,.13),0 14px 28px rgba(3,55,39,.18);border-bottom:1px solid #d5b66b;position:relative;z-index:2}
+.brand-mark{display:inline-grid;place-items:center;width:34px;height:34px;margin-left:7px;border-radius:11px;background:linear-gradient(145deg,#fff1bd,#c49537);color:#07513a;box-shadow:0 3px 0 #89672d,0 6px 12px #001c1238,inset 0 1px 2px #fff}
+.page{perspective:1200px}
+.page h2{color:#07543c;text-shadow:0 1px #fff,0 2px 0 #d9c99f}
+.card,.stat,.content-card,.entry,.notice,.admin-notice{border:1px solid #e6d9b8;box-shadow:var(--depth-1),inset 0 1px 0 #fff;transform:translateZ(0);transition:transform .22s ease,box-shadow .22s ease}
+.card{background:linear-gradient(150deg,#fffefa 0%,#f8f2e3 100%);border-radius:20px}
+.card:focus-within,.content-card:focus-within{box-shadow:var(--depth-2),inset 0 1px 0 #fff}
+.hero,.ab-hero{background:linear-gradient(145deg,#0b8057 0%,#07543c 56%,#033d2c 100%);border:1px solid #d6b66a;box-shadow:0 7px 0 #033d2b,0 16px 30px #062e2140,inset 0 2px 2px #ffffff38,inset 0 -7px 12px #001d1430;transform:translateZ(8px)}
+.hero h1{color:#ffedb9;text-shadow:0 2px 0 #705522,0 5px 12px #001b12}
+.walletbox{border:1px solid #d9b75e;box-shadow:0 6px 0 #755b28,0 13px 22px #082c2040,inset 0 2px 2px #ffffff4d;background:linear-gradient(145deg,#0c8057,#064530)}
+.tiles{perspective:1000px;gap:13px}
+.tiles button,.menu-tile{background:linear-gradient(145deg,#fffef7,#eee3c5)!important;color:#07513a!important;border:1px solid #d5b66b!important;border-bottom:4px solid #9a7736!important;border-radius:17px!important;box-shadow:0 5px 0 #a88a4d,0 10px 18px #1c3c2a22,inset 0 1px 0 white!important;transform:translateZ(0);transition:transform .16s ease,box-shadow .16s ease}
+.tiles button:active,.menu-tile:active{transform:translateY(4px) scale(.99);border-bottom-width:1px!important;box-shadow:0 2px 0 #a88a4d,inset 0 1px 3px #8a743e44!important}
+.tile-icon{filter:drop-shadow(0 3px 2px #795c2d55);font-size:23px}
+button{border:1px solid #d6c18b;box-shadow:0 3px 0 #a98a4a,0 6px 12px #1a33251c,inset 0 1px 0 #fff;transition:transform .15s ease,box-shadow .15s ease}
+button:active{transform:translateY(3px);box-shadow:0 1px 0 #a98a4a,inset 0 2px 4px #725c2c30}
+button.primary{background:linear-gradient(145deg,#0b8057,#06442f)!important;border:1px solid #d7b75e!important;border-bottom:4px solid #9a742d!important;box-shadow:0 5px 0 #775a25,0 9px 16px #07352230,inset 0 1px 0 #ffffff55!important}
+button.primary:active{border-bottom-width:1px!important;transform:translateY(3px);box-shadow:0 2px 0 #775a25!important}
+button.muted{background:linear-gradient(145deg,#f9f0d7,#e6d6ad)!important;border:1px solid #c9ad6a!important;color:#55431f!important}
+input,select,textarea{border:1px solid #d5c49a;box-shadow:inset 0 2px 5px #5b4b2810,0 1px 0 #fff;background:linear-gradient(180deg,#fff 0%,#fffdf7 100%)}
+input:focus,select:focus,textarea:focus{border-color:#b18b3b;box-shadow:inset 0 1px 3px #5b4b2810,0 0 0 3px #c9a44930,0 3px 7px #123b2718}
+.progressbar{background:#d7cdb5;box-shadow:inset 0 2px 4px #42351d30;border:1px solid #c8b991}
+.progressbar i,.ab-progress i{background:linear-gradient(90deg,#0a8056,#e2bd5e);box-shadow:0 0 10px #d4ad4b88,inset 0 1px #ffffff88}
+.entry{background:linear-gradient(145deg,#fffefa,#f0e8d5);border-radius:13px}
+nav{border:1px solid #b99446;border-bottom:0;box-shadow:0 -5px 0 #033d2c,0 -12px 24px #062d2140,inset 0 1px #ffffff55}
+nav button{background:linear-gradient(145deg,#fff0bd,#c69a43)!important;border:1px solid #f9e6aa!important;border-bottom:3px solid #806027!important;box-shadow:0 3px 0 #7d602b,0 5px 10px #001a1233,inset 0 1px 0 #fff!important}
+.gameinfo{background:linear-gradient(145deg,#fff9e8,#e8dcbf);border:1px solid #c8ac69;box-shadow:var(--depth-1),inset 0 1px #fff}
+#board{position:relative;isolation:isolate;perspective:1400px;transform:rotateX(5deg);transform-style:preserve-3d;background:linear-gradient(145deg,#c8b990,#eee1bd 50%,#a28b5b);border:4px solid #80632f;border-radius:17px;padding:8px;gap:4px;box-shadow:0 8px 0 #614a24,0 18px 30px #1c2b2045,inset 0 2px 3px #fff8}
+#board::before{content:"✦ دنیای فراوانی ✦";position:absolute;z-index:0;left:30%;right:30%;top:35%;bottom:35%;display:grid;place-items:center;text-align:center;padding:8px;color:#ffe7a0;font-weight:900;font-size:clamp(10px,2.4vw,18px);background:radial-gradient(ellipse at 35% 25%,#19815a,#06422f 72%);border:2px solid #d5b35c;border-radius:18px;box-shadow:0 5px 0 #49371d,0 12px 18px #001b1455,inset 0 2px 4px #ffffff55;transform:translateZ(8px);pointer-events:none}
+#board>div{z-index:1}
+#board .square{background:linear-gradient(145deg,#fffef8,#e9dfc9);border:1px solid #c4b38d;border-bottom:3px solid #a08a5d;border-radius:5px;box-shadow:0 2px 0 #9c875b,0 4px 6px #4c3b1e33,inset 0 1px 0 #fff;transform:translateZ(2px);font-weight:700;color:#254433}
+#board .square .color{box-shadow:inset 0 2px 2px #fff8,0 2px 2px #33271933}
+#board .square.me{outline:3px solid #0a8056;box-shadow:0 0 0 3px #fff,0 0 16px #0a8056,0 4px 0 #72552a;transform:translateZ(8px) scale(1.04)}
+#board .square.bot{box-shadow:inset 0 0 0 2px #c99d40,0 3px 0 #8b682d}
+#rollBtn{font-size:17px;letter-spacing:.2px}
+#rollBtn:not(:disabled){animation:diceGlow 2.4s ease-in-out infinite}
+@keyframes diceGlow{0%,100%{box-shadow:0 5px 0 #775a25,0 9px 16px #07352230}50%{box-shadow:0 5px 0 #775a25,0 10px 24px #d6b24e66}}
+#gameMessage{padding:12px;border-radius:13px;background:linear-gradient(145deg,#fff8e4,#eee0bd);border:1px solid #d2b66f;box-shadow:inset 0 1px #fff,0 3px 0 #c6ae7b;margin-bottom:10px}
+.gameactions button{background:linear-gradient(145deg,#fff0c8,#d9bd7a);border:1px solid #b18b3b;box-shadow:0 3px 0 #96732e,0 5px 9px #30240f22}
+.ab-hero{border-radius:20px;padding:18px;border:1px solid #d5b66b;box-shadow:0 6px 0 #033d2b,0 12px 22px #062e2140,inset 0 1px #ffffff55}
+.ab-balance{background:linear-gradient(145deg,#ffffff22,#00000018);border:1px solid #ffffff44;border-radius:14px;padding:12px;box-shadow:inset 0 2px 6px #001c1433}
+.auth-channel{display:flex;gap:8px;margin:12px 0}
+.auth-channel button{flex:1;background:linear-gradient(145deg,#fff4d1,#e8d6a8);border:1px solid #c9a65a;border-bottom:3px solid #9b7733;color:#4c3b1b}
+.auth-channel button.active{background:linear-gradient(145deg,#0a8056,#06442f);color:#fff4d1;border-color:#d4b35e}
+#forgotPasswordCard{border-color:#cdb477}
+#forgotPasswordCard h3{color:#795c25}
+#challengeProgressLink{background:linear-gradient(145deg,#fff8e6,#eee0bd)}
+#challengeProgressSummary{padding:10px 0;color:#315b48;font-weight:700}
+.content-card{background:linear-gradient(145deg,#fffefa,#f3ead4)}
+@media(max-width:480px){#board{gap:2px;padding:5px;transform:rotateX(3deg)}#board .square{font-size:8px;min-height:50px;padding:3px 1px}#board::before{left:31%;right:31%;font-size:10px}.tiles{gap:10px}.tiles button{min-height:78px}}
