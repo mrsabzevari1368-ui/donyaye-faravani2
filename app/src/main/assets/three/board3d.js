@@ -19,10 +19,11 @@ function init(){
  const canvas=document.createElement('canvas');canvas.id='board3dCanvas';
  canvas.style.cssText='position:absolute;inset:0;width:100%;height:100%;z-index:2;touch-action:pan-y;';
  stage.appendChild(canvas);
- const oldBoard=document.getElementById('board');if(oldBoard)oldBoard.style.display='none';
+ const oldBoard=document.getElementById('board');
  scene=new THREE.Scene();scene.background=new THREE.Color('#d9cfb5');
  camera=new THREE.PerspectiveCamera(42,1,.1,100);
- renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false});
+ try{renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false});}catch(e){console.warn('WebGL unavailable; using 2D board',e);canvas.remove();return false;}
+ stage.classList.add('monopoly-3d-active');if(oldBoard)oldBoard.style.display='none';
  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5));
  renderer.shadowMap.enabled=true;
  scene.add(new THREE.HemisphereLight(0xffffff,0x405344,2));
