@@ -44,7 +44,7 @@ jobs:
         run: |
           node --check app/src/main/assets/app.js
           node --check server/server.js
-      node --check app/src/main/assets/three/board3d.js
+          node --check app/src/main/assets/three/board3d.js
 
       - name: Build APK
         run: gradle --no-daemon assembleDebug
