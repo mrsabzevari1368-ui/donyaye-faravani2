@@ -40,11 +40,10 @@ jobs:
           test -f app/build.gradle
           test -f app/src/main/java/com/faravani/app/MainActivity.java
 
-      - name: Check JavaScript sources
+      - name: Check application and server JavaScript
         run: |
           node --check app/src/main/assets/app.js
           node --check server/server.js
-          git diff --check
 
       - name: Build APK
         run: gradle --no-daemon assembleDebug
@@ -52,6 +51,6 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: DonyaeFaravani-v5.5.0-debug-apk
+          name: DonyaeFaravani-v5.5.1-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error

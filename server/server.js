@@ -98,6 +98,13 @@ async function initDb() {
     updated_by BIGINT REFERENCES users(id)
   )`);
 
+  await pool.query(`CREATE TABLE IF NOT EXISTS password_reset_tokens (
+    token_id UUID PRIMARY KEY,
+    user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    expires_at TIMESTAMPTZ NOT NULL,
+    used_at TIMESTAMPTZ
+  )`);
+
   await pool.query(`CREATE TABLE IF NOT EXISTS user_state (
     user_id BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
     state JSONB NOT NULL DEFAULT '{}'::jsonb,
@@ -346,7 +353,7 @@ async function sendEmailOtp(email, code) {
   await transport.sendMail({
     from: process.env.SMTP_FROM || process.env.SMTP_USER,
     to: email,
-    subject: 'کد ورود دنیای فراوانی',
+    subject: 'کد تأیید دنیای فراوانی',
     text: `کد ورود شما: ${code}\nاین کد تا ۱۰ دقیقه معتبر است.`
   });
 }
@@ -359,7 +366,7 @@ async function sendSmsOtp(phone) {
   } = process.env;
 
   if (!sid || !token || !service) {
-    throw new Error('SMS provider is not configured');
+    throw new Error('SMS_PROVIDER_ERROR: تنظیمات Twilio ناقص است؛ هر سه متغیر TWILIO_ACCOUNT_SID، TWILIO_AUTH_TOKEN و TWILIO_VERIFY_SERVICE_SID باید در Render ثبت شوند.');
   }
 
   const auth = Buffer.from(`${sid}:${token}`).toString('base64');
@@ -377,7 +384,18 @@ async function sendSmsOtp(phone) {
     }
   );
 
-  if (!r.ok) throw new Error('SMS provider rejected request');
+  const raw = await r.text();
+  let payload = {};
+  try { payload = raw ? JSON.parse(raw) : {}; } catch { payload = {}; }
+  if (!r.ok) {
+    const code = payload.code ? ` (${payload.code})` : '';
+    const detail = payload.message || payload.detail || `HTTP ${r.status}`;
+    console.error('Twilio Verify request failed:', r.status, payload.code || '', detail);
+    throw new Error(`SMS_PROVIDER_ERROR${code}: ${detail}`);
+  }
+  if (payload.status && !['pending', 'approved'].includes(payload.status)) {
+    throw new Error(`SMS_PROVIDER_ERROR: unexpected verification status ${payload.status}`);
+  }
 }
 
 async function checkSmsOtp(phone, code) {
@@ -419,6 +437,13 @@ app.post('/api/auth/request-otp', authLimiter, async (req, res) => {
         return res.status(400).json({ error: 'ایمیل معتبر وارد کنید.' });
       }
 
+      const mode = String(req.body.mode || 'register');
+      if (mode === 'login') {
+        const account = await pool.query('SELECT id,disabled FROM users WHERE email=$1 LIMIT 1', [email]);
+        if (!account.rowCount || account.rows[0].disabled) {
+          return res.status(404).json({ error: 'حساب فعالی با این ایمیل پیدا نشد.' });
+        }
+      }
       const code = String(crypto.randomInt(100000, 1000000));
 
       await pool.query('DELETE FROM auth_otps WHERE email=$1', [email]);
@@ -442,6 +467,13 @@ app.post('/api/auth/request-otp', authLimiter, async (req, res) => {
         });
       }
 
+      const mode = String(req.body.mode || 'register');
+      if (mode === 'login') {
+        const account = await pool.query('SELECT id,disabled FROM users WHERE phone=$1 LIMIT 1', [phone]);
+        if (!account.rowCount || account.rows[0].disabled) {
+          return res.status(404).json({ error: 'حساب فعالی با این شماره پیدا نشد.' });
+        }
+      }
       await sendSmsOtp(phone);
       return res.json({ message: 'کد پیامکی ارسال شد.' });
     }
@@ -453,54 +485,6 @@ app.post('/api/auth/request-otp', authLimiter, async (req, res) => {
     res.status(503).json({
       error: 'ارسال کد ممکن نشد؛ تنظیمات سرویس ایمیل یا پیامک سرور را بررسی کنید.'
     });
-  }
-});
-
-
-// Password recovery: verify the one-time code and update an existing account only.
-app.post('/api/auth/reset-password', authLimiter, async (req, res) => {
-  try {
-    const channel = String(req.body.channel || 'email');
-    const code = String(req.body.code || '').trim();
-    const password = req.body.password;
-    if (!/^\d{6}$/.test(code) || !validPassword(password)) {
-      return res.status(400).json({ error: 'کد شش‌رقمی و رمز جدید حداقل ۸ نویسه‌ای لازم است.' });
-    }
-
-    let identity, field;
-    if (channel === 'email') {
-      identity = cleanEmail(req.body.email);
-      field = 'email';
-      const q = await pool.query(
-        'SELECT * FROM auth_otps WHERE email=$1 AND expires_at>NOW() ORDER BY created_at DESC LIMIT 1',
-        [identity]
-      );
-      if (!q.rowCount || q.rows[0].attempts >= 5 ||
-          !crypto.timingSafeEqual(Buffer.from(q.rows[0].code_hash), Buffer.from(otpHash(code)))) {
-        if (q.rowCount) await pool.query('UPDATE auth_otps SET attempts=attempts+1 WHERE id=$1', [q.rows[0].id]);
-        return res.status(401).json({ error: 'کد بازیابی نادرست یا منقضی شده است.' });
-      }
-      await pool.query('DELETE FROM auth_otps WHERE email=$1', [identity]);
-    } else if (channel === 'sms') {
-      identity = String(req.body.phone || '').trim();
-      field = 'phone';
-      if (!/^\+[1-9]\d{7,14}$/.test(identity) || !await checkSmsOtp(identity, code)) {
-        return res.status(401).json({ error: 'کد پیامکی نادرست یا منقضی شده است.' });
-      }
-    } else {
-      return res.status(400).json({ error: 'روش بازیابی نامعتبر است.' });
-    }
-
-    const found = await pool.query(`SELECT id,disabled FROM users WHERE ${field}=$1`, [identity]);
-    if (!found.rowCount || found.rows[0].disabled) {
-      return res.status(404).json({ error: 'حساب فعالی با این مشخصات پیدا نشد.' });
-    }
-    const hash = await bcrypt.hash(password, 12);
-    await pool.query('UPDATE users SET password_hash=$1 WHERE id=$2', [hash, found.rows[0].id]);
-    return res.json({ ok: true, message: 'رمز عبور با موفقیت تغییر کرد.' });
-  } catch (e) {
-    console.error('Password recovery:', e);
-    return res.status(500).json({ error: 'بازیابی رمز عبور انجام نشد.' });
   }
 });
 
@@ -555,11 +539,15 @@ app.post('/api/auth/verify-otp', authLimiter, async (req, res) => {
     }
 
     let q = await pool.query(
-      `SELECT id,email,phone,password_hash,display_name,role,disabled FROM users WHERE ${field}=$1`,
+      `SELECT id,email,phone,display_name,role,disabled FROM users WHERE ${field}=$1`,
       [identity]
     );
 
     let u = q.rows[0];
+
+    if (!u && String(req.body.mode || 'register') === 'login') {
+      return res.status(404).json({ error: 'حساب کاربری پیدا نشد؛ ابتدا ثبت‌نام کنید.' });
+    }
 
     if (!u) {
       const email = field === 'email' ? identity : null;
@@ -593,14 +581,149 @@ app.post('/api/auth/verify-otp', authLimiter, async (req, res) => {
         name: u.display_name,
         role: u.role,
         email: u.email || '',
-        phone: u.phone || '',
-        needs_password_setup: !u.password_hash
+        phone: u.phone || ''
       }
     });
 
   } catch (e) {
     console.error('OTP verify:', e);
     res.status(500).json({ error: 'تأیید کد انجام نشد.' });
+  }
+});
+
+
+// Password recovery: one-time email/SMS verification followed by a short-lived reset token.
+app.post('/api/auth/request-password-reset', authLimiter, async (req, res) => {
+  try {
+    const channel = String(req.body.channel || 'email');
+    if (channel === 'email') {
+      const email = cleanEmail(req.body.email);
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        return res.status(400).json({ error: 'ایمیل معتبر وارد کنید.' });
+      }
+      const user = await pool.query(
+        'SELECT id FROM users WHERE email=$1 AND disabled=FALSE LIMIT 1', [email]
+      );
+      if (user.rowCount) {
+        const code = String(crypto.randomInt(100000, 1000000));
+        await pool.query('DELETE FROM auth_otps WHERE email=$1', [email]);
+        await pool.query(
+          "INSERT INTO auth_otps(email,code_hash,expires_at) VALUES($1,$2,NOW()+INTERVAL '10 minutes')",
+          [email, otpHash(code)]
+        );
+        await sendEmailOtp(email, code);
+      }
+      return res.json({ message: 'اگر حساب فعالی با این مشخصات وجود داشته باشد، کد بازیابی ارسال می‌شود.' });
+    }
+    if (channel === 'sms') {
+      const phone = String(req.body.phone || '').trim();
+      if (!/^\+[1-9]\d{7,14}$/.test(phone)) {
+        return res.status(400).json({ error: 'شماره را با پیش‌شماره کشور وارد کنید؛ مانند +98912...' });
+      }
+      const user = await pool.query(
+        'SELECT id FROM users WHERE phone=$1 AND disabled=FALSE LIMIT 1', [phone]
+      );
+      if (user.rowCount) await sendSmsOtp(phone);
+      return res.json({ message: 'اگر حساب فعالی با این مشخصات وجود داشته باشد، کد بازیابی ارسال می‌شود.' });
+    }
+    return res.status(400).json({ error: 'روش بازیابی نامعتبر است.' });
+  } catch (e) {
+    console.error('Password reset request:', e.message);
+    return res.status(503).json({ error: 'ارسال کد بازیابی ممکن نشد؛ تنظیمات سرویس ایمیل یا پیامک را بررسی کنید.' });
+  }
+});
+
+app.post('/api/auth/verify-password-reset-otp', authLimiter, async (req, res) => {
+  try {
+    const channel = String(req.body.channel || 'email');
+    const code = String(req.body.code || '').trim();
+    if (!/^\d{6}$/.test(code)) return res.status(400).json({ error: 'کد شش‌رقمی معتبر وارد کنید.' });
+    let user;
+    if (channel === 'email') {
+      const email = cleanEmail(req.body.email);
+      const q = await pool.query(
+        'SELECT * FROM auth_otps WHERE email=$1 AND expires_at>NOW() ORDER BY created_at DESC LIMIT 1',
+        [email]
+      );
+      if (!q.rowCount || q.rows[0].attempts >= 5 ||
+        !crypto.timingSafeEqual(Buffer.from(q.rows[0].code_hash), Buffer.from(otpHash(code)))) {
+        if (q.rowCount) await pool.query('UPDATE auth_otps SET attempts=attempts+1 WHERE id=$1', [q.rows[0].id]);
+        return res.status(401).json({ error: 'کد بازیابی نادرست یا منقضی شده است.' });
+      }
+      await pool.query('DELETE FROM auth_otps WHERE email=$1', [email]);
+      const found = await pool.query('SELECT id,disabled FROM users WHERE email=$1 LIMIT 1', [email]);
+      user = found.rows[0];
+    } else if (channel === 'sms') {
+      const phone = String(req.body.phone || '').trim();
+      if (!await checkSmsOtp(phone, code)) return res.status(401).json({ error: 'کد پیامکی نادرست یا منقضی شده است.' });
+      const found = await pool.query('SELECT id,disabled FROM users WHERE phone=$1 LIMIT 1', [phone]);
+      user = found.rows[0];
+    } else {
+      return res.status(400).json({ error: 'روش بازیابی نامعتبر است.' });
+    }
+    if (!user || user.disabled) return res.status(401).json({ error: 'حساب فعالی با این مشخصات پیدا نشد.' });
+    const tokenId = crypto.randomUUID();
+    await pool.query(
+      "INSERT INTO password_reset_tokens(token_id,user_id,expires_at) VALUES($1,$2,NOW()+INTERVAL '10 minutes')",
+      [tokenId, user.id]
+    );
+    const resetToken = jwt.sign(
+      { sub: String(user.id), purpose: 'password-reset', jti: tokenId },
+      process.env.JWT_SECRET,
+      { expiresIn: '10m', issuer: 'donyae-faravani' }
+    );
+    return res.json({ data: { resetToken } });
+  } catch (e) {
+    console.error('Password reset verification:', e);
+    return res.status(500).json({ error: 'تأیید کد بازیابی انجام نشد.' });
+  }
+});
+
+app.post('/api/auth/reset-password', authLimiter, async (req, res) => {
+  try {
+    const password = req.body.password;
+    if (!validPassword(password)) return res.status(400).json({ error: 'رمز عبور باید حداقل ۸ نویسه باشد.' });
+    const payload = jwt.verify(String(req.body.resetToken || ''), process.env.JWT_SECRET, {
+      issuer: 'donyae-faravani'
+    });
+    if (payload.purpose !== 'password-reset' || !payload.sub || !payload.jti) {
+      return res.status(401).json({ error: 'مجوز بازیابی معتبر نیست؛ دوباره کد دریافت کنید.' });
+    }
+    const hash = await bcrypt.hash(password, 12);
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const ticket = await client.query(
+        'UPDATE password_reset_tokens SET used_at=NOW() WHERE token_id=$1 AND user_id=$2 AND used_at IS NULL AND expires_at>NOW() RETURNING user_id',
+        [payload.jti, payload.sub]
+      );
+      if (!ticket.rowCount) {
+        await client.query('ROLLBACK');
+        return res.status(401).json({ error: 'این مجوز بازیابی قبلاً استفاده شده یا منقضی است.' });
+      }
+      const updated = await client.query(
+        'UPDATE users SET password_hash=$1 WHERE id=$2 AND disabled=FALSE RETURNING id,email,username,display_name,role',
+        [hash, payload.sub]
+      );
+      if (!updated.rowCount) {
+        await client.query('ROLLBACK');
+        return res.status(404).json({ error: 'حساب پیدا نشد یا غیرفعال است.' });
+      }
+      await client.query('COMMIT');
+      const user = updated.rows[0];
+      return res.json({ data: { token: signToken(user), role: user.role, email: user.email || '', username: user.username || '' } });
+    } catch (transactionError) {
+      await client.query('ROLLBACK');
+      throw transactionError;
+    } finally {
+      client.release();
+    }
+  } catch (e) {
+    if (e.name === 'JsonWebTokenError' || e.name === 'TokenExpiredError') {
+      return res.status(401).json({ error: 'مجوز بازیابی منقضی یا نامعتبر است؛ دوباره کد دریافت کنید.' });
+    }
+    console.error('Password reset:', e);
+    return res.status(500).json({ error: 'تغییر رمز عبور انجام نشد.' });
   }
 });
 
