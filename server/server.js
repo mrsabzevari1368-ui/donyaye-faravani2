@@ -73,6 +73,8 @@ async function initDb() {
     disabled BOOLEAN NOT NULL DEFAULT FALSE
   )`);
 
+  await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS username TEXT`);
+  await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS users_username_unique ON users(LOWER(username)) WHERE username IS NOT NULL`);
   await pool.query(`ALTER TABLE users ALTER COLUMN email DROP NOT NULL`);
   await pool.query(`ALTER TABLE users ALTER COLUMN password_hash DROP NOT NULL`);
   await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS phone TEXT`);
@@ -148,7 +150,7 @@ async function requireAuth(req, res, next) {
     );
 
     const r = await pool.query(
-      'SELECT id,email,display_name,role,disabled FROM users WHERE id=$1',
+      'SELECT id,email,username,display_name,role,disabled FROM users WHERE id=$1',
       [payload.sub]
     );
 
@@ -184,6 +186,7 @@ app.get('/api/auth/me', requireAuth, (req, res) => {
     data: {
       id: req.user.id,
       email: req.user.email,
+      username: req.user.username,
       display_name: req.user.display_name,
       role: req.user.role
     }
@@ -218,7 +221,8 @@ app.post('/api/auth/register', authLimiter, async (req, res) => {
         token: signToken(u),
         name: u.display_name,
         role: u.role,
-        email: u.email
+        email: u.email,
+        username: u.username || ''
       }
     });
 
@@ -234,12 +238,12 @@ app.post('/api/auth/register', authLimiter, async (req, res) => {
 
 app.post('/api/auth/login', authLimiter, async (req, res) => {
   try {
-    const email = cleanEmail(req.body.email);
-    const r = await pool.query('SELECT * FROM users WHERE email=$1', [email]);
+    const identity = String(req.body.username || req.body.email || '').trim().toLowerCase();
+    const r = await pool.query("SELECT * FROM users WHERE LOWER(COALESCE(username,''))=$1 OR LOWER(COALESCE(email,''))=$1 LIMIT 1", [identity]);
 
     const u = r.rows[0];
 
-    if (!u || u.disabled || !(await bcrypt.compare(String(req.body.password || ''), u.password_hash))) {
+    if (!u || u.disabled || !u.password_hash || !(await bcrypt.compare(String(req.body.password || ''), u.password_hash))) {
       return res.status(401).json({ error: 'ایمیل یا رمز عبور اشتباه است.' });
     }
 
@@ -248,13 +252,41 @@ app.post('/api/auth/login', authLimiter, async (req, res) => {
         token: signToken(u),
         name: u.display_name,
         role: u.role,
-        email: u.email
+        email: u.email,
+        username: u.username || ''
       }
     });
 
   } catch (e) {
     console.error(e);
     res.status(500).json({ error: 'ورود انجام نشد.' });
+  }
+});
+
+// Complete first-time account setup after email OTP verification.
+app.post('/api/auth/set-password', authLimiter, requireAuth, async (req, res) => {
+  try {
+    const username = String(req.body.username || '').trim().toLowerCase();
+    const password = req.body.password;
+    if (!/^[a-z0-9_\.]{3,32}$/.test(username) || !validPassword(password)) {
+      return res.status(400).json({ error: 'نام کاربری باید ۳ تا ۳۲ نویسه انگلیسی و رمز حداقل ۸ نویسه باشد.' });
+    }
+    const current = await pool.query('SELECT password_hash FROM users WHERE id=$1', [req.user.id]);
+    if (!current.rowCount) return res.status(404).json({ error: 'حساب پیدا نشد.' });
+    if (current.rows[0].password_hash) {
+      return res.status(409).json({ error: 'برای این حساب قبلاً رمز عبور تعیین شده است؛ از بخش ورود استفاده کنید.' });
+    }
+    const hash = await bcrypt.hash(password, 12);
+    const updated = await pool.query(
+      'UPDATE users SET username=$1,password_hash=$2 WHERE id=$3 RETURNING id,email,username,display_name,role',
+      [username, hash, req.user.id]
+    );
+    const u = updated.rows[0];
+    return res.json({ data: { token: signToken(u), username: u.username, email: u.email || '' } });
+  } catch (e) {
+    if (e.code === '23505') return res.status(409).json({ error: 'این نام کاربری قبلاً انتخاب شده است.' });
+    console.error('Set password:', e);
+    return res.status(500).json({ error: 'ذخیره نام کاربری و رمز عبور انجام نشد.' });
   }
 });
 
