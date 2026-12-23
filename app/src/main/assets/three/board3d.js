@@ -143,7 +143,13 @@ function cityBuilding(x,z,w,d,h,color){
  const g=new THREE.Group();
 
  const body=mat(color,.2,.42);
- const glass=mat(0x9bd6d2,.55,.2);
+ const glass=new THREE.MeshStandardMaterial({
+    color:0xffd69a,
+    emissive:0xffa044,
+    emissiveIntensity:.72,
+    metalness:.25,
+    roughness:.22
+  });
  const darkGlass=mat(0x315e58,.4,.25);
  const gold=mat(0xd9b45f,.7,.24);
  const stone=mat(0xe5ddcb,.15,.65);
@@ -296,6 +302,22 @@ function buildCity(){
     addBox(scene,.16,.012,.025,i,.30,0,line);
     addBox(scene,.025,.012,.16,0,.30,i,line);
   }
+
+  // Warm cinematic city lighting
+  const cityLights=[
+    [-2.25,.95,-1.55],
+    [2.25,.95,-1.55],
+    [-2.25,.95,1.55],
+    [2.25,.95,1.55]
+  ];
+
+  cityLights.forEach(p=>{
+    const light=new THREE.PointLight(0xffbd70,1.15,4.2,2);
+    light.position.set(p[0],p[1],p[2]);
+    light.castShadow=false;
+    scene.add(light);
+  });
+
   const buildings=[
     [-2.9,-2.75,.72,.68,1.25,0xe8dfc8],
     [-1.85,-2.85,.62,.65,.88,0xc5d9c9],
