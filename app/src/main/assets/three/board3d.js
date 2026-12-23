@@ -13,6 +13,7 @@ function mat(color,metalness=.1,roughness=.55){
  return new THREE.MeshStandardMaterial({color,metalness,roughness});
 }
 
+
 function textSprite(text,options={}){
  const c=document.createElement('canvas');
  c.width=512;c.height=192;
@@ -21,13 +22,37 @@ function textSprite(text,options={}){
  ctx.direction='rtl';
  ctx.textAlign='center';
  ctx.textBaseline='middle';
- ctx.fillStyle=options.color||'#153c2c';
- ctx.font=options.font||'bold 46px sans-serif';
+
+ if(options.plaque){
+  ctx.fillStyle='#153e30';
+  ctx.shadowColor='rgba(0,0,0,.4)';
+  ctx.shadowBlur=15;
+  ctx.beginPath();
+  ctx.roundRect(12,12,488,168,24);
+  ctx.fill();
+  ctx.shadowBlur=0;
+  ctx.strokeStyle='#d9b45f';
+  ctx.lineWidth=9;
+  ctx.stroke();
+  ctx.strokeStyle='#f4dfa0';
+  ctx.lineWidth=2;
+  ctx.strokeRect(25,25,462,142);
+  ctx.fillStyle=options.color||'#ffe6a1';
+ }else{
+  ctx.fillStyle=options.color||'#153c2c';
+ }
+
+ ctx.font=options.font||('bold '+(options.fontSize||46)+'px sans-serif');
  const lines=String(text||'').split('\n');
- lines.forEach((line,i)=>ctx.fillText(line,256,96+(i-(lines.length-1)/2)*54,480));
+ lines.forEach((line,i)=>{
+  ctx.fillText(line,256,96+(i-(lines.length-1)/2)*54,460);
+ });
+
  const texture=new THREE.CanvasTexture(c);
  texture.colorSpace=THREE.SRGBColorSpace;
- const sprite=new THREE.Sprite(new THREE.SpriteMaterial({map:texture,transparent:true,depthWrite:false}));
+ const sprite=new THREE.Sprite(new THREE.SpriteMaterial({
+  map:texture,transparent:true,depthWrite:false
+ }));
  sprite.scale.set(options.width||.78,options.height||.30,1);
  return sprite;
 }
@@ -67,18 +92,33 @@ function addBox(parent,w,h,d,x,y,z,material,radius){
  return mesh;
 }
 
+
 function makeHouse(parent,count){
  const group=new THREE.Group();
- const houseMat=mat(count>=4?0xd9ad4f:0xead8ae,.25,.38);
- const wall=addBox(group,.25,.22,.22,0,.13,0,houseMat);
+ const wall=mat(0xf0dfbd,.12,.48);
+ const roofMat=mat(0x9b4931,.2,.4);
+ const glass=mat(0x75b9c5,.4,.22);
+ const door=mat(0x65402c,.15,.55);
+
+ addBox(group,.31,.25,.29,0,.15,0,wall);
+
  const roof=new THREE.Mesh(
-  new THREE.ConeGeometry(.20,.20,4),
-  mat(0x8c3d27,.15,.4)
+  new THREE.ConeGeometry(.255,.22,4),roofMat
  );
- roof.position.y=.34;
+ roof.position.y=.385;
  roof.rotation.y=Math.PI/4;
  roof.castShadow=true;
  group.add(roof);
+
+ addBox(group,.075,.14,.018,-.085,.14,.151,glass);
+ addBox(group,.075,.14,.018,.085,.14,.151,glass);
+ addBox(group,.075,.15,.025,0,.105,.158,door);
+ addBox(group,.34,.035,.32,0,.035,0,mat(GOLD,.55,.3));
+
+ if(count>=3){
+  addBox(group,.35,.035,.32,0,.29,0,mat(GOLD,.5,.3));
+ }
+
  group.position.y=.23;
  parent.add(group);
  return group;
@@ -97,34 +137,95 @@ function addPillar(x,z){
 }
 
 
+
 function cityBuilding(x,z,w,d,h,color){
-  const g=new THREE.Group();
-  const body=mat(color,.28,.38);
-  const glass=mat(0x9bd6c0,.45,.22);
-  const roof=mat(0xd9b45f,.65,.25);
-  addBox(g,w,h,d,0,h/2,0,body);
-  addBox(g,w+.07,.09,d+.07,0,h+.045,0,roof);
-  const cols=w>.8?3:2;
-  const rows=Math.max(2,Math.floor(h/.28));
-  for(let r=0;r<rows;r++){
-    for(let c=0;c<cols;c++){
-      const wx=(c-(cols-1)/2)*(w/(cols+.25));
-      const wy=.22+r*(h/(rows+.2));
-      addBox(g,.105,.105,.025,wx,wy,d/2+.014,glass);
-      addBox(g,.105,.105,.025,wx,wy,-d/2-.014,glass);
-    }
+ const g=new THREE.Group();
+ const body=mat(color,.18,.48);
+ const glass=mat(0x9bd6d2,.55,.2);
+ const darkGlass=mat(0x315e58,.35,.25);
+ const gold=mat(0xd9b45f,.65,.25);
+ const concrete=mat(0xe5ddcb,.12,.7);
+
+ addBox(g,w,h,d,0,h/2,0,body);
+ addBox(g,w+.09,.12,d+.09,0,h+.06,0,gold);
+ addBox(g,w+.04,.07,d+.04,0,.09,0,concrete);
+
+ const cols=Math.max(2,Math.floor(w/.23));
+ const rows=Math.max(2,Math.floor(h/.32));
+
+ for(let r=0;r<rows;r++){
+  for(let c=0;c<cols;c++){
+   const wx=(c-(cols-1)/2)*(w/(cols+.25));
+   const wy=.23+r*(h/(rows+.2));
+   const winMat=(r+c)%3===0?darkGlass:glass;
+
+   addBox(g,.12,.15,.025,wx,wy,d/2+.018,winMat);
+   addBox(g,.12,.15,.025,wx,wy,-d/2-.018,winMat);
+   addBox(g,.025,.17,.035,wx,wy-.01,d/2+.04,gold);
+
+   if(r>0 && w>.65){
+    addBox(g,.17,.025,.09,wx,wy-.105,d/2+.045,concrete);
+   }
   }
-  g.position.set(x,.27,z);
-  scene.add(g);
+ }
+
+ for(const side of [-1,1]){
+  for(let r=0;r<rows;r++){
+   addBox(g,.025,.14,.12,side*(w/2+.018),.23+r*(h/(rows+.2)),0,glass);
+  }
+ }
+
+ addBox(g,.23,.27,.035,0,.17,d/2+.035,darkGlass);
+ addBox(g,.34,.045,.12,0,.33,d/2+.055,gold);
+ addBox(g,w*.45,.09,d*.4,0,h+.14,0,concrete);
+
+ if(h>1){
+  addBox(g,.22,.12,.2,w*.23,h+.25,0,mat(0x65756c,.2,.7));
+  addBox(g,.16,.08,.16,-w*.22,h+.23,0,mat(0x65756c,.2,.7));
+ }
+
+ g.position.set(x,.27,z);
+ scene.add(g);
 }
+
+
 function cityTree(x,z){
-  const g=new THREE.Group();
-  const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.055,.075,.32,10),mat(0x80502b));
-  trunk.position.y=.16;g.add(trunk);
-  const crown=new THREE.Mesh(new THREE.SphereGeometry(.22,14,12),mat(0x2d9a61,.05,.8));
-  crown.position.y=.43;crown.scale.y=1.25;g.add(crown);
-  g.position.set(x,.27,z);scene.add(g);
+ const g=new THREE.Group();
+ const trunkMat=mat(0x76502e,.05,.85);
+ const leafMat=mat(0x267d4c,.02,.9);
+ const lightLeaf=mat(0x42a866,.02,.85);
+
+ const trunk=new THREE.Mesh(
+  new THREE.CylinderGeometry(.055,.085,.42,12),trunkMat
+ );
+ trunk.position.y=.21;
+ trunk.castShadow=true;
+ g.add(trunk);
+
+ const crown=new THREE.Mesh(
+  new THREE.SphereGeometry(.24,18,16),leafMat
+ );
+ crown.position.y=.52;
+ crown.scale.set(1,1.15,1);
+ crown.castShadow=true;
+ g.add(crown);
+
+ for(let i=0;i<3;i++){
+  const leaf=new THREE.Mesh(
+   new THREE.SphereGeometry(.13,12,10),lightLeaf
+  );
+  leaf.position.set(
+   Math.cos(i*2.1)*.14,
+   .55+(i%2)*.1,
+   Math.sin(i*2.1)*.14
+  );
+  g.add(leaf);
+ }
+
+ g.position.set(x,.27,z);
+ scene.add(g);
 }
+
 function buildCity(){
   const road=mat(0x173d32,.12,.8);
   const line=mat(0xd9b45f,.55,.3);
@@ -198,7 +299,7 @@ function buildBoard(){
   const group=new THREE.Group();
   const tile=addBox(group,.88,.22,.88,0,0,0,mat(CREAM,.12,.48));
   const trim=addBox(group,.82,.055,.16,0,.13,-.31,mat(GOLD,.5,.3));
-  const label=textSprite('',{width:.82,height:.34,font:'bold 43px sans-serif'});
+  const label=textSprite('',{width:.88,height:.44,fontSize:66,plaque:true});
   label.position.set(0,.17,.07);
   group.add(label);
   group.position.set((c-5)*.95,.25,(r-5)*.95);
@@ -229,7 +330,7 @@ function refreshBoard(game,positions,names,prices,colors){
   t.tile.material.color.set(owner==='me'?0x9bd9b9:owner==='bot'?0xeac28a:CREAM);
   t.trim.material.color.set(color);
   t.label.material.map.dispose();
-  t.label.material.map=textSprite(names[i]||'').material.map;
+  t.label.material.map=textSprite(names[i]||'',{plaque:true,width:.88,height:.44,fontSize:66}).material.map;
   t.label.material.map.colorSpace=THREE.SRGBColorSpace;
 
   const count=Math.min(4,Number(game.houses&&game.houses[i]||0));
