@@ -138,50 +138,98 @@ function addPillar(x,z){
 
 
 
+
 function cityBuilding(x,z,w,d,h,color){
  const g=new THREE.Group();
- const body=mat(color,.18,.48);
+
+ const body=mat(color,.2,.42);
  const glass=mat(0x9bd6d2,.55,.2);
- const darkGlass=mat(0x315e58,.35,.25);
- const gold=mat(0xd9b45f,.65,.25);
- const concrete=mat(0xe5ddcb,.12,.7);
+ const darkGlass=mat(0x315e58,.4,.25);
+ const gold=mat(0xd9b45f,.7,.24);
+ const stone=mat(0xe5ddcb,.15,.65);
+ const dark=mat(0x52665c,.2,.65);
 
- addBox(g,w,h,d,0,h/2,0,body);
- addBox(g,w+.09,.12,d+.09,0,h+.06,0,gold);
- addBox(g,w+.04,.07,d+.04,0,.09,0,concrete);
+ // Foundation and main structure
+ addBox(g,w+.12,.10,d+.12,0,.05,0,dark);
+ addBox(g,w,h,d,0,h/2+.1,0,body);
 
- const cols=Math.max(2,Math.floor(w/.23));
- const rows=Math.max(2,Math.floor(h/.32));
+ // Decorative floor divisions
+ const floors=Math.max(2,Math.floor(h/.32));
+ for(let r=1;r<floors;r++){
+  const y=.1+r*(h/floors);
+  addBox(g,w+.035,.025,d+.035,0,y,0,gold);
+ }
 
- for(let r=0;r<rows;r++){
+ // Roof crown
+ addBox(g,w+.12,.12,d+.12,0,h+.16,0,gold);
+ addBox(g,w+.06,.045,d+.06,0,h+.235,0,stone);
+
+ // Front and rear windows
+ const cols=Math.max(2,Math.floor(w/.20));
+ for(let r=0;r<floors;r++){
   for(let c=0;c<cols;c++){
    const wx=(c-(cols-1)/2)*(w/(cols+.25));
-   const wy=.23+r*(h/(rows+.2));
-   const winMat=(r+c)%3===0?darkGlass:glass;
+   const wy=.25+r*(h/floors);
+   const wm=(r+c)%3===0?darkGlass:glass;
 
-   addBox(g,.12,.15,.025,wx,wy,d/2+.018,winMat);
-   addBox(g,.12,.15,.025,wx,wy,-d/2-.018,winMat);
-   addBox(g,.025,.17,.035,wx,wy-.01,d/2+.04,gold);
+   addBox(g,.115,.16,.026,wx,wy,d/2+.018,wm);
+   addBox(g,.115,.16,.026,wx,wy,-d/2-.018,wm);
 
-   if(r>0 && w>.65){
-    addBox(g,.17,.025,.09,wx,wy-.105,d/2+.045,concrete);
+   // Window frames
+   addBox(g,.018,.18,.035,wx-.065,wy,d/2+.035,gold);
+   addBox(g,.018,.18,.035,wx+.065,wy,d/2+.035,gold);
+  }
+ }
+
+ // Side windows
+ const sideRows=Math.max(2,Math.floor(d/.25));
+ for(const side of [-1,1]){
+  for(let r=0;r<floors;r++){
+   for(let c=0;c<sideRows;c++){
+    const wz=(c-(sideRows-1)/2)*(d/(sideRows+.25));
+    const wy=.25+r*(h/floors);
+    addBox(g,.026,.15,.12,side*(w/2+.018),wy,wz,glass);
    }
   }
  }
 
- for(const side of [-1,1]){
-  for(let r=0;r<rows;r++){
-   addBox(g,.025,.14,.12,side*(w/2+.018),.23+r*(h/(rows+.2)),0,glass);
+ // Entrance and canopy
+ addBox(g,.23,.29,.035,0,.245,d/2+.04,darkGlass);
+ addBox(g,.38,.055,.16,0,.43,d/2+.08,gold);
+ addBox(g,.08,.09,.04,-.16,.16,d/2+.045,stone);
+ addBox(g,.08,.09,.04,.16,.16,d/2+.045,stone);
+
+ // Balconies on wider buildings
+ if(w>.65){
+  for(let r=1;r<floors;r+=2){
+   const y=.22+r*(h/floors);
+   addBox(g,w*.82,.035,.13,0,y,d/2+.09,stone);
+   addBox(g,w*.82,.025,.13,0,y+.09,d/2+.09,gold);
   }
  }
 
- addBox(g,.23,.27,.035,0,.17,d/2+.035,darkGlass);
- addBox(g,.34,.045,.12,0,.33,d/2+.055,gold);
- addBox(g,w*.45,.09,d*.4,0,h+.14,0,concrete);
+ // Rooftop equipment
+ addBox(g,w*.38,.10,d*.35,0,h+.31,0,dark);
+ addBox(g,w*.25,.06,d*.22,0,h+.39,0,stone);
 
  if(h>1){
-  addBox(g,.22,.12,.2,w*.23,h+.25,0,mat(0x65756c,.2,.7));
-  addBox(g,.16,.08,.16,-w*.22,h+.23,0,mat(0x65756c,.2,.7));
+  const antenna=new THREE.Mesh(
+   new THREE.CylinderGeometry(.012,.025,.38,8),gold
+  );
+  antenna.position.set(w*.22,h+.59,0);
+  antenna.castShadow=true;
+  g.add(antenna);
+
+  const beacon=new THREE.Mesh(
+   new THREE.SphereGeometry(.045,10,8),mat(0xe8a34c,.4,.3)
+  );
+  beacon.position.set(w*.22,h+.79,0);
+  g.add(beacon);
+ }
+
+ // Corner architectural columns
+ for(const sx of [-1,1]){
+  addBox(g,.035,h,.035,sx*(w/2-.025),h/2+.1,d/2+.025,gold);
  }
 
  g.position.set(x,.27,z);
@@ -191,36 +239,49 @@ function cityBuilding(x,z,w,d,h,color){
 
 function cityTree(x,z){
  const g=new THREE.Group();
- const trunkMat=mat(0x76502e,.05,.85);
- const leafMat=mat(0x267d4c,.02,.9);
- const lightLeaf=mat(0x42a866,.02,.85);
 
- const trunk=new THREE.Mesh(
-  new THREE.CylinderGeometry(.055,.085,.42,12),trunkMat
+ const trunkMat=mat(0x76502e,.05,.85);
+ const leafDark=mat(0x17643d,.02,.9);
+ const leafMid=mat(0x267d4c,.02,.9);
+ const leafLight=mat(0x55ad68,.02,.85);
+
+ // Stone planter
+ const planter=new THREE.Mesh(
+  new THREE.CylinderGeometry(.24,.27,.12,16),
+  mat(0xb9ad91,.1,.8)
  );
- trunk.position.y=.21;
+ planter.position.y=.06;
+ planter.castShadow=true;
+ g.add(planter);
+
+ // Trunk
+ const trunk=new THREE.Mesh(
+  new THREE.CylinderGeometry(.055,.085,.48,12),
+  trunkMat
+ );
+ trunk.position.y=.34;
  trunk.castShadow=true;
  g.add(trunk);
 
- const crown=new THREE.Mesh(
-  new THREE.SphereGeometry(.24,18,16),leafMat
- );
- crown.position.y=.52;
- crown.scale.set(1,1.15,1);
- crown.castShadow=true;
- g.add(crown);
+ // Layered foliage
+ const crownData=[
+  [0,.68,0,.25,leafDark],
+  [-.13,.77,.02,.17,leafMid],
+  [.14,.78,.02,.17,leafLight],
+  [0,.91,.03,.17,leafMid],
+  [0,.65,.14,.15,leafLight],
+  [0,.65,-.13,.15,leafDark]
+ ];
 
- for(let i=0;i<3;i++){
-  const leaf=new THREE.Mesh(
-   new THREE.SphereGeometry(.13,12,10),lightLeaf
+ crownData.forEach(v=>{
+  const crown=new THREE.Mesh(
+   new THREE.SphereGeometry(v[3],16,12),v[4]
   );
-  leaf.position.set(
-   Math.cos(i*2.1)*.14,
-   .55+(i%2)*.1,
-   Math.sin(i*2.1)*.14
-  );
-  g.add(leaf);
- }
+  crown.position.set(v[0],v[1],v[2]);
+  crown.scale.y=1.12;
+  crown.castShadow=true;
+  g.add(crown);
+ });
 
  g.position.set(x,.27,z);
  scene.add(g);
