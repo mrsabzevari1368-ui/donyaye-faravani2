@@ -1046,9 +1046,21 @@ const upload = multer({
   storage,
   limits: { fileSize: 100 * 1024 * 1024 },
   fileFilter: (req, file, cb) => {
-    const ok = /^(application\/(pdf|epub\+zip|msword|vnd\.openxmlformats-officedocument\.wordprocessingml\.document)|text\/plain|audio\/|video\/|image\/)/.test(file.mimetype || '');
-
-    cb(ok ? null : new Error('نوع فایل پشتیبانی نمی‌شود.'), ok);
+    const ext = path.extname(file.originalname || '').toLowerCase();
+    const mediaTypes = {
+      '.mp3':'audio/mpeg', '.m4a':'audio/mp4', '.aac':'audio/aac',
+      '.wav':'audio/wav', '.ogg':'audio/ogg', '.oga':'audio/ogg',
+      '.opus':'audio/opus', '.flac':'audio/flac',
+      '.mp4':'video/mp4', '.m4v':'video/mp4', '.mov':'video/quicktime',
+      '.webm':'video/webm', '.mkv':'video/x-matroska', '.3gp':'video/3gpp'
+    };
+    let mime = (file.mimetype || '').toLowerCase();
+    if ((!mime || mime === 'application/octet-stream') && mediaTypes[ext]) {
+      mime = mediaTypes[ext];
+      file.mimetype = mime;
+    }
+    const allowed = /^(application\/(pdf|epub\+zip|msword|vnd\.openxmlformats-officedocument\.wordprocessingml\.document)|text\/plain|audio\/|video\/|image\/)/.test(mime);
+    cb(allowed ? null : new Error('نوع فایل پشتیبانی نمی‌شود.'), allowed);
   }
 });
 
