@@ -1,7 +1,7 @@
 <!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><meta name="theme-color" content="#064b38"><title>دنیای فراوانی</title><link rel="stylesheet" href="style.css"></head><body>
 <header><div class="brand"><span class="brand-mark">✦</span><span>دنیای فراوانی</span></div><div class="sub">فضای حرفه‌ای یادگیری، رشد و فراوانی</div><div id="status" class="status">● آفلاین</div></header>
 <main>
-<section id="home" class="page active"><div class="hero"><div>امروز، روزی تازه برای فراوانی است</div><small id="today"></small><h1>به مسیر رشد و فراوانی خوش آمدید</h1><div class="daily-amount">بازی‌ها و دوره‌های شما در بخش‌های اختصاصی قرار دارند.</div><span id="dayLabel" hidden></span><span id="dailyAmountLabel" hidden></span></div><h2>مسیر رشد و فراوانی</h2><div class="tiles"><button class="menu-tile" onclick="show('abundance')"><span class="tile-icon">🌟</span><span>بازی فراوانی</span></button><button class="menu-tile" onclick="show('notes')"><span class="tile-icon">▤</span><span>یادداشت‌ها</span></button><button class="menu-tile" onclick="show('mind')"><span class="tile-icon">🧠</span><span>دفتر شکرگزاری</span></button><button class="menu-tile" onclick="show('rewards')"><span class="tile-icon">🏆</span><span>جوایز و پاداش‌ها</span></button><button class="menu-tile" onclick="show('library')"><span class="tile-icon">🎓</span><span>آموزش‌ها و کتابخانه</span></button><button class="menu-tile" onclick="show('assistant')"><span class="tile-icon">✦</span><span>دستیار هوشمند</span></button><button class="menu-tile" onclick="show('account')"><span class="tile-icon">⚙</span><span>تنظیمات و حساب</span></button></div><div class="walletbox"><small>کیف پول فراوانی</small><strong id="balance">۰ تومان</strong><small>مجموع ورودی‌های ثبت‌شده</small></div><div class="quote">با ذهنی مثبت، هر روز یک قدم به سوی فراوانی بردارید.</div></section>
+<section id="home" class="page active"><div class="hero"><div>امروز، روزی تازه برای فراوانی است</div><small id="today"></small><h1>به مسیر رشد و فراوانی خوش آمدید</h1><div class="daily-amount">بازی‌ها و دوره‌های شما در بخش‌های اختصاصی قرار دارند.</div><span id="dayLabel" hidden></span><span id="dailyAmountLabel" hidden></span></div><h2>مسیر رشد و فراوانی</h2><div class="tiles"><button class="menu-tile" onclick="show('abundance')"><span class="tile-icon">🌟</span><span>بازی فراوانی</span></button><button class="menu-tile" onclick="show('notes')"><span class="tile-icon">▤</span><span>یادداشت‌ها</span></button><button class="menu-tile" onclick="show('mind')"><span class="tile-icon">🧠</span><span>دفتر شکرگزاری</span></button><button class="menu-tile" onclick="show('rewards')"><span class="tile-icon">🏆</span><span>جوایز و پاداش‌ها</span></button><button class="menu-tile" onclick="show('library')"><span class="tile-icon">🎓</span><span>آموزش‌ها و کتابخانه</span></button><button class="menu-tile" onclick="show('assistant')"><span class="tile-icon">✦</span><span>دستیار هوشمند</span></button><button class="menu-tile" onclick="show('settings')"><span class="tile-icon">⚙</span><span>تنظیمات برنامه</span></button></div><div class="walletbox"><small>کیف پول فراوانی</small><strong id="balance">۰ تومان</strong><small>مجموع ورودی‌های ثبت‌شده</small></div><div class="quote">با ذهنی مثبت، هر روز یک قدم به سوی فراوانی بردارید.</div></section>
 <section id="wallet" class="page"><h2>کیف پول فراوانی</h2><p>ثبت ورودی و خروجی روزانه و محاسبه موجودی تجمعی</p><div class="notice">واریز به کیف پول در این بخش ممکن است؛ ثبت خرید و هزینه‌کرد بودجه روزانه فقط از بازی فراوانی انجام می‌شود.</div><label>نوع تراکنش</label><select id="txType"><option value="in">ورودی پول</option><option value="out">خروجی پول</option></select><label>مبلغ (تومان)</label><input id="txAmount" type="number" min="1" placeholder="مثلاً ۱۰۰۰۰۰۰"><label>شرح</label><input id="txNote" placeholder="شرح واریز یا تراکنش"><label>عکس خرید (اختیاری)</label><input id="purchasePhoto" type="file" accept="image/*" onchange="previewPurchasePhoto(this)"><div id="purchasePhotoPreview" class="photo-preview" hidden></div><button class="primary" onclick="addTransaction()">ثبت واریز به کیف پول</button><h3>تاریخچه تراکنش‌ها</h3><div id="transactions"></div></section>
 <section id="progress" class="page"><h2>برنامه رشد شخصی</h2><div class="stat" id="progressText"></div><div class="progressbar"><i id="progressBar"></i></div><div class="stack"><button onclick="chooseDays(30)">انتخاب دوره ۳۰ روزه</button><button onclick="chooseDays(60)">انتخاب دوره ۶۰ روزه</button><button onclick="chooseDays(90)">انتخاب دوره ۹۰ روزه</button><button onclick="chooseDays(100)">انتخاب دوره ۱۰۰ روزه</button></div><button class="primary" onclick="completeToday()">ثبت انجام تمرین امروز (+۱۰ امتیاز)</button><p id="score"></p><div id="dailyHistory"></div></section>
 <section id="notes" class="page"><h2>یادداشت‌ها</h2><textarea id="noteText" rows="5" placeholder="یادداشت امروز..."></textarea><button class="primary" onclick="saveNote()">ذخیره یادداشت</button><div id="notesList"></div></section>
@@ -48,17 +48,7 @@
 <p>موفق باشید ♥️</p>
 </div><div id="abundanceSetup" class="card"><h3>آغاز مسیر جدید</h3><p>مدت و بودجه روزانه را انتخاب کنید. تا پایان یا شکست بازی، امکان آغاز بازی دیگری وجود ندارد.</p><label>مدت بازی</label><select id="abDays"><option value="30">۳۰ روز</option><option value="60" selected>۶۰ روز</option><option value="90">۹۰ روز</option><option value="100">۱۰۰ روز</option></select><label>واحد پول</label><select id="abCurrency"><option value="IRT">تومان</option><option value="USD">دلار</option></select><label>مبلغ ورودی روزانه</label><input id="abAmount" type="number" min="1" step="any" placeholder="مبلغ روزانه"><button class="primary" onclick="startAbundanceGame()">شروع بازی فراوانی</button></div><div id="abundanceActive" hidden><div class="ab-hero"><small id="abStatus">بازی فعال</small><strong id="abDay">روز ۱</strong><div class="ab-progress"><i id="abProgress"></i></div><div class="ab-balance"><span>بودجه امروز</span><b id="abRemaining">۰</b></div><small id="abTotal"></small></div><div class="card"><h3>ثبت هزینه امروز</h3><label>مبلغ هزینه</label><input id="abSpendAmount" type="number" min="0.01" step="any" placeholder="مبلغ هزینه"><label>شرح هزینه</label><input id="abSpendNote" placeholder="مثلاً خرید روزانه"><button class="primary" onclick="spendAbundance()">ثبت هزینه</button><div id="abSpendList"></div></div><div class="card"><h3>افزایش مبلغ روزانه</h3><p>افزایش از روز جاری به بعد اعمال می‌شود؛ روزهای قبلی تغییر نمی‌کنند.</p><input id="abIncrease" type="number" min="0.01" step="any" placeholder="مبلغ افزایش"><button onclick="increaseAbundanceDaily()">افزایش بودجه روزانه</button></div><button class="muted" onclick="finishAbundanceGame()">پایان بازی</button></div><div id="abundanceResult" class="card" hidden></div></section>
 <section id="monopoly" class="page"><h2>بازی املاک؛ رقابت خرید و توسعه</h2><p>نسخه مستقل با تاس، خرید ملک، اجاره، کارت رویداد، زندان و توسعه خانه و هتل.</p>
-<div class="game-sound-settings">
-  <label>
-    <input id="gameSoundToggle" type="checkbox" checked
-      onchange="setGameSoundEnabled(this.checked)">
-    صدای بازی
-  </label>
-  <label for="gameSoundVolume">میزان صدا</label>
-  <input id="gameSoundVolume" type="range"
-    min="0" max="1" step="0.05" value="0.45"
-    oninput="setGameSoundVolume(this.value)">
-</div>
+
 <div class="gameinfo"><span>دارایی شما: <b id="playerCash">۱۵۰۰</b></span><span>دارایی رقیب: <b id="botCash">۱۵۰۰</b></span><span>نوبت: <b id="turnLabel">شما</b></span></div><div class="board-stage"><div id="board" class="board"></div></div>
 <div class="camera-controls">
 <button type="button" onclick="setMonopolyCameraMode('smart')">هوشمند</button>
@@ -70,7 +60,38 @@
 
 <section id="library" class="page"><h2>کتابخانه و آموزش‌ها</h2><p>دوره‌ها و فایل‌هایی که مدیر منتشر کرده است در این بخش نمایش داده می‌شوند.</p><button class="primary" onclick="loadPublishedContent()">به‌روزرسانی محتوا</button><div id="publishedContent"><p>برای مشاهده محتوای منتشرشده وارد حساب شوید.</p></div><div id="contentViewer" class="card" hidden></div></section>
 <section id="assistant" class="page"><h2>دستیار هوشمند فراوانی</h2><p>برای استفاده از دستیار، سرور و کلید API باید توسط مدیر پیکربندی شده باشد.</p><div id="chatLog" class="chatlog"></div><textarea id="chatInput" rows="3" placeholder="پیام خود را بنویسید..."></textarea><button class="primary" onclick="sendChat()">ارسال پیام</button></section>
-<section id="account" class="page"><h2>حساب کاربری</h2><div class="card"><h3>تنظیمات تمرین روزانه</h3><label>مبلغ پایه روزانه</label><input id="dailyAmountInput" type="number" min="0" step="any" placeholder="مبلغ دلخواه روزانه"><label>واحد پول</label><select id="dailyCurrency"><option value="IRT">تومان</option><option value="USD">دلار</option></select><button class="primary" onclick="saveDailyAmount()">ذخیره مبلغ روزانه</button><small>این مبلغ پایه برای شروع بازی فراوانی استفاده می‌شود و افزایش‌های بعدی در بازی ثبت می‌شوند.</small></div><div class="card"><h3>زبان برنامه / App language</h3><select id="languageSelect" onchange="setLanguage(this.value)"><option value="fa">فارسی</option><option value="en">English</option></select></div><div class="card"><h3>ورود و ثبت‌نام کاربران</h3><button type="button" class="recovery-launch" onclick="setAuthMode('forgot')">🔐 فراموشی رمز عبور؟ بازیابی با پیامک یا ایمیل</button><div class="switch auth-switch"><button onclick="setAuthMode('register')">ثبت‌نام</button><button onclick="setAuthMode('login')">ورود</button><button onclick="setAuthMode('forgot')">بازیابی رمز</button></div><div id="registerFields">
+
+<section id="settings" class="page">
+<h2>تنظیمات برنامه</h2>
+<div class="card">
+<h3>زبان برنامه / App language</h3>
+<select id="languageSelect" onchange="setLanguage(this.value)">
+<option value="fa">فارسی</option>
+<option value="en">English</option>
+</select>
+</div>
+<div class="card">
+<h3>صدای بازی مونوپولی</h3>
+<div class="game-sound-settings">
+<label>
+<input id="gameSoundToggle" type="checkbox" checked
+onchange="setGameSoundEnabled(this.checked)">
+صدای بازی
+</label>
+<label for="gameSoundVolume">میزان صدا</label>
+<input id="gameSoundVolume" type="range"
+min="0" max="1" step="0.05" value="0.45"
+oninput="setGameSoundVolume(this.value)">
+</div>
+</div>
+<div class="card">
+<h3>حساب کاربری و مدیریت</h3>
+<p>برای ورود، ثبت‌نام یا دسترسی به پنل مدیریت وارد بخش حساب کاربری شوید.</p>
+<button class="primary" onclick="show('account')">ورود به حساب کاربری و پنل مدیریت</button>
+</div>
+</section>
+
+<section id="account" class="page"><h2>حساب کاربری</h2><div class="card"><h3>ورود و ثبت‌نام کاربران</h3><button type="button" class="recovery-launch" onclick="setAuthMode('forgot')">🔐 فراموشی رمز عبور؟ بازیابی با پیامک یا ایمیل</button><div class="switch auth-switch"><button onclick="setAuthMode('register')">ثبت‌نام</button><button onclick="setAuthMode('login')">ورود</button><button onclick="setAuthMode('forgot')">بازیابی رمز</button></div><div id="registerFields">
 <label>روش تأیید حساب</label><div class="auth-method"><button type="button" class="selected" id="emailMethod" onclick="setChannel('email')">ایمیل</button><button type="button" id="smsMethod" onclick="setChannel('sms')">پیامک</button></div>
 <div id="emailField"><label>ایمیل</label><input id="authEmail" type="email" autocomplete="email" placeholder="name@example.com"></div>
 <div id="phoneField" hidden><label>شماره تلفن همراه با پیش‌شماره کشور</label><input id="authPhone" type="tel" autocomplete="tel" placeholder="+98912..."></div>
@@ -109,4 +130,4 @@
 </div>
 <button onclick="loadUsers()">به‌روزرسانی فهرست کاربران</button><div id="usersOutput"></div>
 <h3>تنظیمات عمومی برنامه</h3><label>کلید تنظیمات پویا</label><input id="settingKey" placeholder="public.welcome"><label>مقدار (JSON)</label><textarea id="settingValue" rows="3">"به دنیای فراوانی خوش آمدید"</textarea><button onclick="saveSetting()">ذخیره تنظیمات</button><button class="muted" onclick="logout()">خروج مدیر</button><div id="adminOutput"></div></div></section>
-</main><nav><button onclick="show('home')">⌂ خانه</button><button onclick="show('progress')">▦ مسیر</button><button onclick="show('monopoly')">🎲 بازی</button><button onclick="show('account')">☷ حساب</button></nav><div id="toast" class="toast"></div><script src="three/three.min.js"></script><script src="three/board3d.js"></script><script src="app.js"></script></body></html>
+</main><nav><button onclick="show('home')">⌂ خانه</button><button onclick="show('progress')">▦ مسیر</button><button onclick="show('monopoly')">🎲 بازی</button><button onclick="show('settings')">⚙ تنظیمات</button></nav><div id="toast" class="toast"></div><script src="three/three.min.js"></script><script src="three/board3d.js"></script><script src="app.js"></script></body></html>
