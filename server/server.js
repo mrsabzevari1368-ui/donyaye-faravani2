@@ -134,6 +134,77 @@ async function migrateContentSchema() {
   await pool.query("UPDATE content SET title=COALESCE(title,original_name), category=COALESCE(category,'general')");
 }
 
+
+async function migrateSupportSchema() {
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS support_threads (
+      id BIGSERIAL PRIMARY KEY,
+      user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      subject TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'waiting_admin'
+        CHECK (status IN ('waiting_admin','waiting_user','closed')),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS support_messages (
+      id BIGSERIAL PRIMARY KEY,
+      thread_id BIGINT NOT NULL REFERENCES support_threads(id) ON DELETE CASCADE,
+      sender_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      sender_role TEXT NOT NULL CHECK (sender_role IN ('user','admin')),
+      message TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS support_threads_user_updated_idx
+    ON support_threads(user_id, updated_at DESC)
+  `);
+
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS support_messages_thread_created_idx
+    ON support_messages(thread_id, created_at)
+  `);
+}
+
+
+async function migrateAiSchema() {
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS ai_conversations (
+      id BIGSERIAL PRIMARY KEY,
+      user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      title TEXT NOT NULL DEFAULT 'گفت‌وگوی جدید',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS ai_messages (
+      id BIGSERIAL PRIMARY KEY,
+      conversation_id BIGINT NOT NULL
+        REFERENCES ai_conversations(id) ON DELETE CASCADE,
+      sender_role TEXT NOT NULL CHECK (sender_role IN ('user','assistant')),
+      message TEXT NOT NULL,
+      sources JSONB NOT NULL DEFAULT '[]'::jsonb,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS ai_conversations_user_updated_idx
+    ON ai_conversations(user_id, updated_at DESC)
+  `);
+
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS ai_messages_conversation_created_idx
+    ON ai_messages(conversation_id, created_at)
+  `);
+}
+
 function signToken(user) {
   return jwt.sign(
     { sub: String(user.id), role: user.role },
@@ -1033,6 +1104,425 @@ app.post('/api/ai/chat', requireAuth, aiLimiter, async (req, res) => {
   }
 });
 
+
+
+// Web-search AI assistant with private per-user conversation history.
+app.get('/api/ai/web/conversations', requireAuth, async (req, res) => {
+  try {
+    const r = await pool.query(`
+      SELECT c.id, c.title, c.created_at, c.updated_at,
+        (SELECT message FROM ai_messages m
+         WHERE m.conversation_id=c.id
+         ORDER BY m.created_at DESC LIMIT 1) AS last_message
+      FROM ai_conversations c
+      WHERE c.user_id=$1
+      ORDER BY c.updated_at DESC
+      LIMIT 100
+    `, [req.user.id]);
+
+    res.json({ data: r.rows });
+  } catch (e) {
+    console.error('AI conversation list failed:', e);
+    res.status(500).json({ error: 'دریافت تاریخچه گفت‌وگوها انجام نشد.' });
+  }
+});
+
+app.get('/api/ai/web/conversations/:id', requireAuth, async (req, res) => {
+  try {
+    const r = await pool.query(`
+      SELECT m.id, m.sender_role, m.message, m.sources, m.created_at
+      FROM ai_messages m
+      JOIN ai_conversations c ON c.id=m.conversation_id
+      WHERE c.id=$1 AND c.user_id=$2
+      ORDER BY m.created_at ASC
+      LIMIT 300
+    `, [req.params.id, req.user.id]);
+
+    const owner = await pool.query(
+      'SELECT id FROM ai_conversations WHERE id=$1 AND user_id=$2',
+      [req.params.id, req.user.id]
+    );
+
+    if (!owner.rowCount) {
+      return res.status(404).json({ error: 'گفت‌وگو پیدا نشد.' });
+    }
+
+    res.json({ data: r.rows });
+  } catch (e) {
+    console.error('AI conversation read failed:', e);
+    res.status(500).json({ error: 'دریافت گفت‌وگو انجام نشد.' });
+  }
+});
+
+app.post('/api/ai/web/chat', requireAuth, aiLimiter, async (req, res) => {
+  try {
+    const message = String(req.body.message || '').trim();
+    const conversationId = req.body.conversationId
+      ? String(req.body.conversationId)
+      : '';
+
+    if (!message || message.length > 4000) {
+      return res.status(400).json({
+        error: 'پیام باید بین ۱ تا ۴۰۰۰ نویسه باشد.'
+      });
+    }
+
+    if (conversationId && !/^\d+$/.test(conversationId)) {
+      return res.status(400).json({ error: 'شناسه گفت‌وگو معتبر نیست.' });
+    }
+
+    if (!process.env.OPENAI_API_KEY) {
+      return res.status(503).json({
+        error: 'سرویس هوش مصنوعی هنوز در سرور پیکربندی نشده است.'
+      });
+    }
+
+    let conversation = null;
+    let history = [];
+
+    if (conversationId) {
+      const owner = await pool.query(
+        'SELECT id, title FROM ai_conversations WHERE id=$1 AND user_id=$2',
+        [conversationId, req.user.id]
+      );
+
+      if (!owner.rowCount) {
+        return res.status(404).json({ error: 'گفت‌وگو پیدا نشد.' });
+      }
+
+      conversation = owner.rows[0];
+
+      const previous = await pool.query(`
+        SELECT sender_role, message
+        FROM ai_messages
+        WHERE conversation_id=$1
+        ORDER BY created_at DESC
+        LIMIT 12
+      `, [conversationId]);
+
+      history = previous.rows.reverse().map(row => ({
+        role: row.sender_role === 'assistant' ? 'assistant' : 'user',
+        content: row.message
+      }));
+    }
+
+    const input = [
+      ...history,
+      { role: 'user', content: message }
+    ];
+
+    const upstream = await fetch('https://api.openai.com/v1/responses', {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${process.env.OPENAI_API_KEY}`,
+        'Content-Type': 'application/json'
+      },
+      signal: AbortSignal.timeout(90000),
+      body: JSON.stringify({
+        model: process.env.OPENAI_SEARCH_MODEL || process.env.OPENAI_MODEL || 'gpt-4.1-mini',
+        instructions: [
+          'تو دستیار فارسی‌زبان برنامه دنیای فراوانی هستی.',
+          'به فارسی روان، دقیق، محترمانه و کاربردی پاسخ بده.',
+          'در صورت نیاز برای اطلاعات روز و موضوعات تخصصی از ابزار web_search استفاده کن.',
+          'درباره بازی فراوانی، بازی مونوپولی، برنامه‌ریزی هدف‌ها و مسیرهای موفقیت راهنمایی کن.',
+          'اطلاعات مستند را از باورها، تجربه‌های شخصی و ادعاهای اثبات‌نشده جدا کن.',
+          'قانون جذب را به‌عنوان یک باور یا روش انگیزشی معرفی کن، نه یک قانون علمی اثبات‌شده.',
+          'موفقیت مالی یا جذب خواسته‌ها را تضمین نکن و ریسک تصمیم‌های مالی را توضیح بده.',
+          'هرگز منبع، آمار یا لینک ساختگی ارائه نکن.',
+          'اگر از وب استفاده کردی، منابع واقعی را در ارجاعات پاسخ حفظ کن.'
+        ].join(' '),
+        tools: [{ type: 'web_search' }],
+        tool_choice: 'auto',
+        include: ['web_search_call.action.sources'],
+        input,
+        max_output_tokens: 1800
+      })
+    });
+
+    const result = await upstream.json();
+
+    if (!upstream.ok) {
+      console.error(
+        'OpenAI Responses API error:',
+        upstream.status,
+        JSON.stringify(result).slice(0, 1200)
+      );
+      return res.status(502).json({
+        error: 'سرویس هوش مصنوعی یا ابزار جست‌وجوی وب در دسترس نیست. تنظیم مدل و دسترسی API باید بررسی شود.'
+      });
+    }
+
+    let answer = String(result.output_text || '').trim();
+    const sources = [];
+    const seenSources = new Set();
+
+    function addSource(url, title) {
+      if (!url || typeof url !== 'string') return;
+      if (!/^https?:\/\//i.test(url)) return;
+      if (seenSources.has(url)) return;
+      seenSources.add(url);
+      sources.push({
+        url,
+        title: String(title || url).slice(0, 300)
+      });
+    }
+
+    for (const item of (result.output || [])) {
+      if (item.type === 'message') {
+        for (const part of (item.content || [])) {
+          if (part.type === 'output_text') {
+            if (!answer && part.text) answer = part.text.trim();
+
+            for (const annotation of (part.annotations || [])) {
+              if (annotation.type === 'url_citation') {
+                addSource(annotation.url, annotation.title);
+              }
+            }
+          }
+        }
+      }
+
+      if (item.type === 'web_search_call') {
+        for (const source of (item.action?.sources || [])) {
+          addSource(source.url, source.title);
+        }
+      }
+    }
+
+    if (!answer) {
+      return res.status(502).json({
+        error: 'پاسخ قابل‌نمایشی از هوش مصنوعی دریافت نشد.'
+      });
+    }
+
+    const client = await pool.connect();
+    let savedConversationId;
+
+    try {
+      await client.query('BEGIN');
+
+      if (conversation) {
+        savedConversationId = conversation.id;
+      } else {
+        const created = await client.query(`
+          INSERT INTO ai_conversations(user_id, title)
+          VALUES($1,$2)
+          RETURNING id
+        `, [req.user.id, message.slice(0, 100)]);
+
+        savedConversationId = created.rows[0].id;
+      }
+
+      await client.query(`
+        INSERT INTO ai_messages(conversation_id, sender_role, message)
+        VALUES($1,'user',$2)
+      `, [savedConversationId, message]);
+
+      await client.query(`
+        INSERT INTO ai_messages(conversation_id, sender_role, message, sources)
+        VALUES($1,'assistant',$2,$3::jsonb)
+      `, [savedConversationId, answer, JSON.stringify(sources)]);
+
+      await client.query(
+        'UPDATE ai_conversations SET updated_at=NOW() WHERE id=$1',
+        [savedConversationId]
+      );
+
+      await client.query('COMMIT');
+    } catch (dbError) {
+      await client.query('ROLLBACK');
+      throw dbError;
+    } finally {
+      client.release();
+    }
+
+    res.json({
+      data: {
+        conversationId: String(savedConversationId),
+        answer,
+        sources
+      }
+    });
+  } catch (e) {
+    console.error('Web AI request failed:', e);
+    res.status(502).json({
+      error: 'ارتباط با دستیار هوشمند برقرار نشد. کمی بعد دوباره تلاش کنید.'
+    });
+  }
+});
+
+// User and admin support conversations.
+app.post('/api/support/threads', requireAuth, async (req, res) => {
+  const subject = String(req.body.subject || '').trim().slice(0, 180);
+  const message = String(req.body.message || '').trim();
+
+  if (!message || message.length > 5000) {
+    return res.status(400).json({ error: 'متن سؤال باید بین ۱ تا ۵۰۰۰ نویسه باشد.' });
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    const thread = await client.query(
+      `INSERT INTO support_threads(user_id, subject)
+       VALUES($1,$2) RETURNING id, subject, status, created_at, updated_at`,
+      [req.user.id, subject || message.slice(0, 80)]
+    );
+
+    const savedMessage = await client.query(
+      `INSERT INTO support_messages(thread_id, sender_id, sender_role, message)
+       VALUES($1,$2,'user',$3)
+       RETURNING id, sender_role, message, created_at`,
+      [thread.rows[0].id, req.user.id, message]
+    );
+
+    await client.query('COMMIT');
+    res.status(201).json({
+      data: { ...thread.rows[0], messages: savedMessage.rows }
+    });
+  } catch (e) {
+    await client.query('ROLLBACK');
+    console.error('Support thread creation failed:', e);
+    res.status(500).json({ error: 'ثبت سؤال انجام نشد.' });
+  } finally {
+    client.release();
+  }
+});
+
+app.get('/api/support/threads', requireAuth, async (req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT t.id, t.subject, t.status, t.created_at, t.updated_at,
+        (SELECT message FROM support_messages m
+         WHERE m.thread_id=t.id ORDER BY m.created_at DESC LIMIT 1) AS last_message
+       FROM support_threads t
+       WHERE t.user_id=$1
+       ORDER BY t.updated_at DESC
+       LIMIT 100`,
+      [req.user.id]
+    );
+    res.json({ data: result.rows });
+  } catch (e) {
+    console.error('Support thread list failed:', e);
+    res.status(500).json({ error: 'دریافت فهرست سؤال‌ها انجام نشد.' });
+  }
+});
+
+app.get('/api/admin/support/threads', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT t.id, t.user_id, t.subject, t.status, t.created_at, t.updated_at,
+        u.display_name, u.email, u.username,
+        (SELECT message FROM support_messages m
+         WHERE m.thread_id=t.id ORDER BY m.created_at DESC LIMIT 1) AS last_message
+       FROM support_threads t
+       JOIN users u ON u.id=t.user_id
+       ORDER BY
+         CASE WHEN t.status='waiting_admin' THEN 0 ELSE 1 END,
+         t.updated_at DESC
+       LIMIT 300`
+    );
+    res.json({ data: result.rows });
+  } catch (e) {
+    console.error('Admin support list failed:', e);
+    res.status(500).json({ error: 'دریافت سؤال‌های کاربران انجام نشد.' });
+  }
+});
+
+app.get('/api/support/threads/:id/messages', requireAuth, async (req, res) => {
+  try {
+    const id = String(req.params.id);
+    if (!/^[0-9]+$/.test(id)) {
+      return res.status(400).json({ error: 'شناسه گفت‌وگو معتبر نیست.' });
+    }
+
+    const thread = await pool.query(
+      'SELECT id, user_id, subject, status FROM support_threads WHERE id=$1',
+      [id]
+    );
+
+    if (!thread.rowCount) {
+      return res.status(404).json({ error: 'گفت‌وگو پیدا نشد.' });
+    }
+
+    if (req.user.role !== 'admin' && String(thread.rows[0].user_id) !== String(req.user.id)) {
+      return res.status(403).json({ error: 'اجازه مشاهده این گفت‌وگو را ندارید.' });
+    }
+
+    const messages = await pool.query(
+      `SELECT id, sender_role, message, created_at
+       FROM support_messages
+       WHERE thread_id=$1
+       ORDER BY created_at ASC
+       LIMIT 500`,
+      [id]
+    );
+
+    res.json({ data: { thread: thread.rows[0], messages: messages.rows } });
+  } catch (e) {
+    console.error('Support messages read failed:', e);
+    res.status(500).json({ error: 'دریافت پیام‌ها انجام نشد.' });
+  }
+});
+
+app.post('/api/support/threads/:id/messages', requireAuth, async (req, res) => {
+  const id = String(req.params.id);
+  const message = String(req.body.message || '').trim();
+
+  if (!/^[0-9]+$/.test(id)) {
+    return res.status(400).json({ error: 'شناسه گفت‌وگو معتبر نیست.' });
+  }
+  if (!message || message.length > 5000) {
+    return res.status(400).json({ error: 'متن پیام باید بین ۱ تا ۵۰۰۰ نویسه باشد.' });
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    const thread = await client.query(
+      'SELECT id, user_id, status FROM support_threads WHERE id=$1 FOR UPDATE',
+      [id]
+    );
+
+    if (!thread.rowCount) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'گفت‌وگو پیدا نشد.' });
+    }
+
+    const isAdmin = req.user.role === 'admin';
+    if (!isAdmin && String(thread.rows[0].user_id) !== String(req.user.id)) {
+      await client.query('ROLLBACK');
+      return res.status(403).json({ error: 'اجازه ارسال پیام در این گفت‌وگو را ندارید.' });
+    }
+
+    const senderRole = isAdmin ? 'admin' : 'user';
+
+    const saved = await client.query(
+      `INSERT INTO support_messages(thread_id, sender_id, sender_role, message)
+       VALUES($1,$2,$3,$4)
+       RETURNING id, sender_role, message, created_at`,
+      [id, req.user.id, senderRole, message]
+    );
+
+    const nextStatus = isAdmin ? 'waiting_user' : 'waiting_admin';
+    await client.query(
+      'UPDATE support_threads SET status=$2, updated_at=NOW() WHERE id=$1',
+      [id, nextStatus]
+    );
+
+    await client.query('COMMIT');
+    res.status(201).json({ data: { message: saved.rows[0], status: nextStatus } });
+  } catch (e) {
+    await client.query('ROLLBACK');
+    console.error('Support message send failed:', e);
+    res.status(500).json({ error: 'ارسال پیام انجام نشد.' });
+  } finally {
+    client.release();
+  }
+});
+
 // File uploads: admin only.
 const uploadDir = path.join(__dirname, 'uploads');
 fs.mkdirSync(uploadDir, { recursive: true });
@@ -1113,6 +1603,159 @@ app.delete('/api/admin/content/:id', requireAuth, requireAdmin, async (req,res)=
 app.get('/api/content', requireAuth, async (req,res)=>{
   const r=await pool.query('SELECT * FROM content WHERE published=TRUE ORDER BY created_at DESC LIMIT 300');res.json({data:r.rows.map(contentFields)});
 });
+
+// لینک کوتاه‌مدت مخصوص پخش صوت و ویدئو
+app.get('/api/content/:id/stream-url', requireAuth, async (req, res) => {
+  try {
+    const r = await pool.query(
+      "SELECT id,stored_name,mime_type FROM content WHERE id=$1 AND (published=TRUE OR $2='admin')",
+      [req.params.id, req.user.role]
+    );
+    if (!r.rowCount) return res.status(404).json({error:'محتوا پیدا نشد.'});
+
+    const f = r.rows[0];
+    const mime = String(f.mime_type || '');
+    if (!f.stored_name || !(mime.startsWith('audio/') || mime.startsWith('video/'))) {
+      return res.status(400).json({error:'این فایل برای پخش مستقیم صوتی یا تصویری نیست.'});
+    }
+
+    const accessToken = jwt.sign(
+      {
+        sub: String(req.user.id),
+        contentId: String(req.params.id),
+        purpose: 'media-stream'
+      },
+      process.env.JWT_SECRET,
+      {expiresIn:'10m', issuer:'donyae-faravani'}
+    );
+
+    res.setHeader('Cache-Control','no-store');
+    return res.json({data:{accessToken,expiresIn:600}});
+  } catch (e) {
+    console.error('Create media stream URL failed:',e);
+    return res.status(500).json({error:'ساخت نشانی پخش انجام نشد.'});
+  }
+});
+
+// پخش مستقیم فایل با پشتیبانی از درخواست‌های Range برای جلو و عقب بردن
+app.get('/api/content/:id/stream', async (req, res) => {
+  try {
+    const payload = jwt.verify(
+      String(req.query.access || ''),
+      process.env.JWT_SECRET,
+      {issuer:'donyae-faravani'}
+    );
+
+    if (
+      payload.purpose !== 'media-stream' ||
+      !payload.sub ||
+      String(payload.contentId) !== String(req.params.id)
+    ) {
+      return res.status(401).json({error:'نشانی پخش معتبر نیست.'});
+    }
+
+    const userResult = await pool.query(
+      'SELECT role,disabled FROM users WHERE id=$1',
+      [payload.sub]
+    );
+    if (!userResult.rowCount || userResult.rows[0].disabled) {
+      return res.status(401).json({error:'حساب کاربری معتبر نیست.'});
+    }
+
+    const contentResult = await pool.query(
+      "SELECT * FROM content WHERE id=$1 AND (published=TRUE OR $2='admin')",
+      [req.params.id,userResult.rows[0].role]
+    );
+    if (!contentResult.rowCount) {
+      return res.status(404).json({error:'محتوا پیدا نشد یا منتشر نشده است.'});
+    }
+
+    const f = contentResult.rows[0];
+    const mime = String(f.mime_type || '');
+    if (!f.stored_name || !(mime.startsWith('audio/') || mime.startsWith('video/'))) {
+      return res.status(400).json({error:'نوع فایل قابل پخش نیست.'});
+    }
+
+    const file = path.join(uploadDir,f.stored_name);
+    const stat = await fs.promises.stat(file);
+    if (!stat.isFile()) return res.status(404).json({error:'فایل پیدا نشد.'});
+
+    res.setHeader('Content-Type',mime);
+    res.setHeader('Accept-Ranges','bytes');
+    res.setHeader('Cache-Control','private, no-store');
+    res.setHeader('X-Content-Type-Options','nosniff');
+    res.setHeader(
+      'Content-Disposition',
+      `inline; filename*=UTF-8''${encodeURIComponent(f.original_name || 'media')}`
+    );
+
+    const range = req.headers.range;
+    if (!range) {
+      res.setHeader('Content-Length',stat.size);
+      const fullStream = fs.createReadStream(file);
+      fullStream.on('error',err=>{
+        console.error('Media stream error:',err);
+        if (!res.headersSent) res.status(500).end();
+        else res.destroy(err);
+      });
+      return fullStream.pipe(res);
+    }
+
+    const match = /^bytes=(\d*)-(\d*)$/.exec(range);
+    if (!match || (!match[1] && !match[2])) {
+      res.setHeader('Content-Range',`bytes */${stat.size}`);
+      return res.status(416).end();
+    }
+
+    let start;
+    let end;
+    if (!match[1]) {
+      const suffix = Number(match[2]);
+      if (!Number.isSafeInteger(suffix) || suffix <= 0) {
+        res.setHeader('Content-Range',`bytes */${stat.size}`);
+        return res.status(416).end();
+      }
+      start = Math.max(stat.size - suffix,0);
+      end = stat.size - 1;
+    } else {
+      start = Number(match[1]);
+      end = match[2] ? Number(match[2]) : stat.size - 1;
+    }
+
+    end = Math.min(end,stat.size - 1);
+    if (
+      !Number.isSafeInteger(start) ||
+      !Number.isSafeInteger(end) ||
+      start < 0 ||
+      start >= stat.size ||
+      end < start
+    ) {
+      res.setHeader('Content-Range',`bytes */${stat.size}`);
+      return res.status(416).end();
+    }
+
+    res.status(206);
+    res.setHeader('Content-Range',`bytes ${start}-${end}/${stat.size}`);
+    res.setHeader('Content-Length',end - start + 1);
+
+    const partialStream = fs.createReadStream(file,{start,end});
+    partialStream.on('error',err=>{
+      console.error('Partial media stream error:',err);
+      if (!res.headersSent) res.status(500).end();
+      else res.destroy(err);
+    });
+    return partialStream.pipe(res);
+  } catch (e) {
+    if (e.name === 'JsonWebTokenError' || e.name === 'TokenExpiredError') {
+      return res.status(401).json({error:'نشانی پخش نامعتبر یا منقضی شده است.'});
+    }
+    console.error('Media streaming failed:',e);
+    if (!res.headersSent) return res.status(500).json({error:'خطا در پخش فایل.'});
+    return res.destroy(e);
+  }
+});
+
+
 app.get('/api/content/:id/download', requireAuth, async (req,res)=>{
   try{
     const r=await pool.query("SELECT * FROM content WHERE id=$1 AND (published=TRUE OR $2='admin')",[req.params.id,req.user.role]);
@@ -1132,6 +1775,8 @@ const port = Number(process.env.PORT || 8080);
 initDb()
   .then(async () => {
     await migrateContentSchema();
+    await migrateSupportSchema();
+    await migrateAiSchema();
     app.listen(port, () => {
       console.log(`Donyae Faravani API listening on ${port}`);
     });

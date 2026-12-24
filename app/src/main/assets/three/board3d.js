@@ -66,7 +66,13 @@ function textSprite(text,options={}){
   const totalHeight=(lines.length-1)*lineHeight;
 
   lines.forEach((line,i)=>{
-    ctx.fillText(line,512,192-totalHeight/2+i*lineHeight,920);
+    ctx.lineWidth=7;
+  ctx.strokeStyle='rgba(0,0,0,.82)';
+  ctx.shadowColor='rgba(0,0,0,.8)';
+  ctx.shadowBlur=8;
+  ctx.strokeText(line,512,192-totalHeight/2+i*lineHeight,920);
+  ctx.fillText(line,512,192-totalHeight/2+i*lineHeight,920);
+  ctx.shadowBlur=0;
   });
 
   const texture=new THREE.CanvasTexture(c);
@@ -263,6 +269,7 @@ function addPillar(x,z){
 
 function cityBuilding(x,z,w,d,h,color){
  const g=new THREE.Group();
+ g.userData.decorative=true;
 
  const body=mat(color,.2,.42);
  const glass=new THREE.MeshStandardMaterial({
@@ -367,6 +374,7 @@ function cityBuilding(x,z,w,d,h,color){
 
 function cityTree(x,z){
  const g=new THREE.Group();
+ g.userData.decorative=true;
 
  const trunkMat=mat(0x76502e,.05,.85);
  const leafDark=mat(0x17643d,.02,.9);
@@ -504,7 +512,7 @@ function buildBoard(){
   const group=new THREE.Group();
   const tile=addBox(group,.88,.22,.88,0,0,0,mat(CREAM,.12,.48));
   const trim=addBox(group,.82,.055,.16,0,.13,-.31,mat(GOLD,.5,.3));
-  const label=textSprite('',{width:.98,height:.49,fontSize:88,plaque:true});
+  const label=textSprite('',{width:.98,height:.49,fontSize:132,plaque:true});
   label.position.set(0,.17,.07);
   group.add(label);
   group.position.set((c-5)*.95,.25,(r-5)*.95);
@@ -540,7 +548,7 @@ if(!scene)return;
   t.trim.material.color.set(color);
   const oldLabelMap=t.label.material.map;
   const newLabelSprite=textSprite(names[i]||'',{
-   plaque:true,width:.98,height:.49,fontSize:88
+   plaque:true,width:.98,height:.49,fontSize:132
   });
   t.label.material.map=newLabelSprite.material.map;
   newLabelSprite.material.dispose();
@@ -570,6 +578,7 @@ if(!scene)return;
  }
  place(player,game.pos||0,-.18);
  place(bot,game.botPos||0,.18);
+ if(renderer)renderer.shadowMap.needsUpdate=true;
 }
 
 function init(){
@@ -592,7 +601,7 @@ function init(){
  scene=new THREE.Scene();
  scene.background=new THREE.Color(0x0b382b);
 
- camera=new THREE.PerspectiveCamera(38,1,.1,150);
+ camera=new THREE.PerspectiveCamera(34,1,.1,150);
 cameraLook=new THREE.Vector3(0,.1,0);
 cameraFocus=new THREE.Vector3(0,.25,0);
 camera.position.set(14,13,15);
@@ -606,8 +615,9 @@ camera.lookAt(0,0,0);
   return false;
  }
 
- renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+ renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5));
  renderer.shadowMap.enabled=true;
+ renderer.shadowMap.autoUpdate=false;
  renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 renderer.info.autoReset=true;
  renderer.outputColorSpace=THREE.SRGBColorSpace;
@@ -619,7 +629,7 @@ renderer.info.autoReset=true;
  const key=new THREE.DirectionalLight(0xffe6b2,3.5);
  key.position.set(-7,15,8);
  key.castShadow=true;
- key.shadow.mapSize.set(1536,1536);
+ key.shadow.mapSize.set(1024,1024);
 key.shadow.bias=-0.00015;
 key.shadow.normalBias=0.025;
 key.shadow.radius=4;
@@ -634,6 +644,13 @@ key.shadow.radius=4;
  scene.add(fill);
 
  buildBoard();
+
+ scene.traverse(o=>{
+  if(o.isMesh && o.parent && o.parent.userData.decorative){
+   o.castShadow=false;
+   o.receiveShadow=false;
+  }
+ });
 
  const resize=()=>{
   const w=stage.clientWidth,h=stage.clientHeight;
@@ -688,9 +705,16 @@ cameraMode='manual';
 cameraZoom=Math.max(.65,Math.min(2,cameraZoom+(e.deltaY<0?.12:-.12)));
 },{passive:false});
 
+ const desiredCamera=new THREE.Vector3();
+ const targetLook=new THREE.Vector3();
+
+ let lastRenderTime=0;
  const animate=()=>{
   requestAnimationFrame(animate);
   if(!renderer||!scene)return;
+  const now=performance.now();
+  if(now-lastRenderTime<33)return;
+  lastRenderTime=now;
   let tx=0,tz=0,ty=.1,radius=19,height=13,zoom=cameraZoom;
 if(cameraMode==='smart'){
 const focus=activeToken==='bot'?bot:player;
@@ -698,8 +722,8 @@ if(focus){
 tx=focus.position.x;
 tz=focus.position.z;
 ty=.38;
-radius=7.5;
-height=5.2;
+radius=5.4;
+height=4.1;
 }
 zoom=1;
 }else if(cameraMode==='manual'){
@@ -711,16 +735,15 @@ radius=8;
 height=6;
 }
 }
-const desired=new THREE.Vector3(
+desiredCamera.set(
 tx+Math.sin(angle)*radius/zoom,
 ty+height/zoom,
 tz+Math.cos(angle)*radius/zoom
 );
-camera.position.lerp(desired,.075);
-cameraLook.lerp(new THREE.Vector3(tx,ty,tz),.09);
+targetLook.set(tx,ty,tz);
+camera.position.lerp(desiredCamera,.144);
+cameraLook.lerp(targetLook,.172);
 camera.lookAt(cameraLook);
-  if(player)player.rotation.y+=.003;
-  if(bot)bot.rotation.y-=.003;
   renderer.render(scene,camera);
  };
  animate();

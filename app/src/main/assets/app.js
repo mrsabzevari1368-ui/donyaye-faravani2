@@ -168,7 +168,7 @@ async function verifyOtp(){
   catch(e){$('authMsg').textContent=e.message;toast(e.message)}
 }
 async function adminLogin(){
-  try{const r=await api('/api/auth/login',{email:$('adminEmail').value.trim(),password:$('adminPassword').value});token=r.data.token;localStorage.setItem('df_token',token);await refreshSession();if(!currentUser||currentUser.role!=='admin')throw Error('این حساب دسترسی مدیر ندارد.');await loadAdminContent();toast('ورود مدیر موفق بود.');}
+  try{const r=await api('/api/auth/login',{email:$('adminEmail').value.trim(),password:$('adminPassword').value});token=r.data.token;localStorage.setItem('df_token',token);await refreshSession();if(!currentUser||currentUser.role!=='admin')throw Error('این حساب دسترسی مدیر ندارد.');show('library');loadAdminContent();toast('ورود مدیر موفق بود.');}
   catch(e){token='';localStorage.removeItem('df_token');currentUser=null;applyRoleUI();toast(e.message)}
 }
 function logout(){token='';currentUser=null;role='user';localStorage.removeItem('df_token');localStorage.removeItem('df_role');currentUser=null;applyRoleUI();$('authMsg').textContent='از حساب خارج شدید.';applyRoleUI();toast('خروج انجام شد.');}
@@ -200,17 +200,86 @@ async function loadPublishedContent(){
 }
 async function viewTextContent(id){try{const r=await api('/api/content',null,'GET');const f=r.data.find(x=>x.id===id);if(!f||!f.body_text)return toast('متن درس پیدا نشد.');$('contentViewer').hidden=false;$('contentViewer').innerHTML='<h3>'+esc(f.title)+'</h3><p>'+esc(f.body_text).replace(/\n/g,'<br>')+'</p>';$('contentViewer').scrollIntoView({behavior:'smooth'});}catch(e){toast(e.message)}}
 async function openContent(id,mime){
+  const viewer=$('contentViewer');
+  if(!viewer)return;
   try{
-    const response=await fetch(apiBase()+'/api/content/'+id+'/download',{headers:{Authorization:'Bearer '+token}});
-    if(!response.ok){let j={};try{j=await response.json()}catch(e){}throw Error(j.error||'دریافت فایل انجام نشد.');}
-    const blob=await response.blob(),url=URL.createObjectURL(blob),viewer=$('contentViewer');viewer.hidden=false;
-    if(mime.startsWith('audio/'))viewer.innerHTML='<h3>پخش فایل صوتی</h3><audio controls style="width:100%" src="'+url+'"></audio>';
-    else if(mime.startsWith('video/'))viewer.innerHTML='<h3>پخش ویدئو</h3><video controls playsinline style="width:100%;max-height:420px" src="'+url+'"></video>';
-    else if(mime.startsWith('image/'))viewer.innerHTML='<h3>نمایش تصویر</h3><img alt="محتوای آموزشی" style="width:100%;height:auto;border-radius:12px" src="'+url+'">';
-    else if(mime==='application/pdf')viewer.innerHTML='<h3>مطالعه PDF</h3><iframe title="PDF" style="width:100%;height:65vh;border:0" src="'+url+'"></iframe>';
-    else viewer.innerHTML='<h3>فایل آماده دریافت است</h3><a href="'+url+'" download>دریافت فایل</a>';
-    viewer.scrollIntoView({behavior:'smooth'});setTimeout(()=>URL.revokeObjectURL(url),10*60*1000);
-  }catch(e){toast(e.message)}
+    viewer.hidden=false;
+    viewer.innerHTML='';
+    const isAudio=String(mime||'').startsWith('audio/');
+    const isVideo=String(mime||'').startsWith('video/');
+
+    if(isAudio||isVideo){
+      const result=await api(
+        '/api/content/'+encodeURIComponent(id)+'/stream-url',
+        null,
+        'GET'
+      );
+      if(!result.data||!result.data.accessToken)throw Error('نشانی پخش از سرور دریافت نشد.');
+
+      const heading=document.createElement('h3');
+      heading.textContent=isAudio?'پخش فایل صوتی':'پخش ویدئو';
+
+      const media=document.createElement(isAudio?'audio':'video');
+      media.controls=true;
+      media.preload='metadata';
+      media.style.width='100%';
+      if(isVideo){
+        media.playsInline=true;
+        media.style.maxHeight='420px';
+      }
+      media.src=apiBase()+'/api/content/'+encodeURIComponent(id)+
+        '/stream?access='+encodeURIComponent(result.data.accessToken);
+      media.addEventListener('error',()=>{
+        toast('پخش فایل انجام نشد؛ اتصال اینترنت یا فرمت فایل را بررسی کنید.');
+      });
+
+      viewer.appendChild(heading);
+      viewer.appendChild(media);
+      viewer.scrollIntoView({behavior:'smooth'});
+      return;
+    }
+
+    const response=await fetch(
+      apiBase()+'/api/content/'+encodeURIComponent(id)+'/download',
+      {headers:{Authorization:'Bearer '+token}}
+    );
+    if(!response.ok){
+      let j={};
+      try{j=await response.json();}catch(e){}
+      throw Error(j.error||'دریافت فایل انجام نشد.');
+    }
+
+    const blob=await response.blob();
+    if(window.currentContentBlobUrl)URL.revokeObjectURL(window.currentContentBlobUrl);
+    const url=URL.createObjectURL(blob);
+    window.currentContentBlobUrl=url;
+
+    if(String(mime||'').startsWith('image/')){
+      viewer.innerHTML='<h3>نمایش تصویر</h3>';
+      const img=document.createElement('img');
+      img.alt='محتوای آموزشی';
+      img.style.cssText='width:100%;height:auto;border-radius:12px';
+      img.src=url;
+      viewer.appendChild(img);
+    }else if(mime==='application/pdf'){
+      viewer.innerHTML='<h3>مطالعه PDF</h3>';
+      const frame=document.createElement('iframe');
+      frame.title='PDF';
+      frame.style.cssText='width:100%;height:65vh;border:0';
+      frame.src=url;
+      viewer.appendChild(frame);
+    }else{
+      viewer.innerHTML='<h3>فایل آماده دریافت است</h3>';
+      const link=document.createElement('a');
+      link.href=url;
+      link.download='content-file';
+      link.textContent='دریافت فایل';
+      viewer.appendChild(link);
+    }
+    viewer.scrollIntoView({behavior:'smooth'});
+  }catch(e){
+    toast(e.message||'خطا در باز کردن محتوا');
+  }
 }
 // Do not trust the saved role label. The server verifies the token and returns the authoritative role.
 applyRoleUI();if(token)refreshSession();
@@ -409,6 +478,8 @@ async function completePasswordReset() {
 function applyRoleUI() {
   const isAdmin = !!(currentUser && currentUser.role === 'admin');
   $('adminPanel').hidden = !isAdmin;
+  const contentPanel = $('adminContentPanel');
+  if (contentPanel) contentPanel.hidden = !isAdmin;
   $('adminLoginCard').hidden = isAdmin;
   $('sessionInfo').textContent = currentUser
     ? 'واردشده: ' + (currentUser.display_name || currentUser.email || 'کاربر') + ' | نقش: ' + (isAdmin ? 'مدیر' : 'کاربر')
@@ -560,6 +631,11 @@ function show(id) {
   if (id === 'settings') initGameSoundSettings();
   if (id === 'abundance') renderAbundance();
   if (id === 'mind') renderGratitude21();
+
+  if (id === 'library') {
+    if (token) loadPublishedContent();
+    if (currentUser && currentUser.role === 'admin') loadAdminContent();
+  }
   updateHome();
   renderProgress();
 }
@@ -727,4 +803,535 @@ function saveGratitudeNote(){
   field.value='';
   if(typeof renderNotes==='function')renderNotes();
   toast('یادداشت در بخش یادداشت‌ها ذخیره شد.');
+}
+
+
+
+/* FARAVANI 10 YEAR ECONOMY V1 */
+Object.assign(prices,{
+  1:500000000,3:500000000,5:600000000,
+  6:550000000,8:550000000,9:570000000,
+  11:600000000,12:600000000,13:600000000,
+  14:630000000,15:650000000,16:660000000,
+  18:660000000,19:690000000,21:730000000,
+  23:730000000,24:760000000,25:780000000,
+  26:800000000,27:800000000,28:800000000,
+  29:840000000,31:880000000,32:920000000,
+  34:960000000,35:970000000,37:990000000
+});
+
+const ECONOMY_START = 3000000000;
+const ECONOMY_SALARY = 300000000;
+const ECONOMY_LIVING = 200000000;
+const ECONOMY_HOUSE = 50000000;
+const ECONOMY_RENT_TARGET = 200000000;
+
+function gameMoney(n){
+  return fa(Math.round(Number(n)||0)) + ' تومان';
+}
+
+function freshLedger(){
+  const blank=()=>({
+    salary:0,living:0,rentIncome:0,rentExpense:0,
+    tax:0,event:0,construction:0,mortgage:0
+  });
+  return {me:blank(),bot:blank()};
+}
+
+function freshGame(){
+  return {
+    economyVersion:2,
+    cash:3000000000,bot:3000000000,
+    pos:0,botPos:0,turn:'me',
+    owned:{},houses:{},jailed:0,botJailed:0,
+    round:0,year:1,over:false,pendingBuy:null,
+    ledger:freshLedger(),history:[],
+    independentYears:0,
+    message:'بازی اقتصادی ۱۰ ساله آغاز شد؛ تاس بیندازید.'
+  };
+}
+
+function g(){
+  if(!data.game || data.game.economyVersion!==2){
+    data.game=freshGame();
+    saveGameOnly();
+  }
+  const x=data.game;
+  x.ledger=x.ledger||freshLedger();
+  x.history=x.history||[];
+  x.year=x.year||1;
+  x.independentYears=x.independentYears||0;
+  return x;
+}
+
+function newGame(){
+  data.game=freshGame();
+  saveGameOnly();
+  renderGame();
+  toast('بازی اقتصادی جدید با سرمایه ۳ میلیارد تومان آغاز شد.');
+}
+
+function gameNetWorth(x,who){
+  const cash=who==='me'?x.cash:x.bot;
+  let property=0,buildings=0;
+  Object.keys(x.owned).forEach(k=>{
+    if(x.owned[k]===who){
+      property+=Number(prices[k]||0);
+      buildings+=(Number(x.houses[k]||0)*ECONOMY_HOUSE);
+    }
+  });
+  return cash+property+buildings;
+}
+
+function gameYearProfit(l){
+  return l.salary+l.rentIncome+l.event+l.mortgage
+    -l.rentExpense-l.tax-l.living-l.construction;
+}
+
+function renderAnnualReport(){
+  const el=$('annualReport');
+  if(!el)return;
+  const x=g();
+  const rows=(x.history||[]).slice().reverse().slice(0,3);
+  const current=x.ledger.me;
+  const currentProfit=gameYearProfit(current);
+  const historyHtml=rows.map(r=>`
+    <div class="annual-year">
+      <b>گزارش سال ${fa(r.year)}</b>
+      <div class="annual-stats">
+        <span>سود خالص: ${gameMoney(r.me.profit)}</span>
+        <span>درآمد اجاره خالص: ${gameMoney(r.me.netRent)}</span>
+        <span>دارایی: ${gameMoney(r.me.netWorth)}</span>
+      </div>
+    </div>`).join('');
+  el.innerHTML=`
+    <div class="annual-title">گزارش مالی و مسیر استقلال مالی</div>
+    <div class="annual-stats">
+      <span>سال جاری: ${fa(x.year)} از ۱۰</span>
+      <span>دور کامل: ${fa(x.round%10)} از ۱۰</span>
+      <span>سود خالص سال جاری: ${gameMoney(currentProfit)}</span>
+      <span>اجاره خالص سال جاری: ${gameMoney(current.rentIncome-current.rentExpense)}</span>
+      <span>دارایی خالص شما: ${gameMoney(gameNetWorth(x,'me'))}</span>
+      <span>سال‌های متوالی استقلال مالی: ${fa(x.independentYears)} از ۲</span>
+    </div>
+    ${historyHtml}
+    ${x.over?'<b class="annual-finish">بازی به پایان رسیده است.</b>':''}`;
+}
+
+function renderGame(){
+  const x=g(),p=boardPositions();
+  $('board').style.gridTemplateColumns='repeat(11,minmax(0,1fr))';
+  $('board').innerHTML=Array.from({length:121},()=>'<div></div>').join('');
+  names.forEach((n,i)=>{
+    const [r,col]=p[i],idx=r*11+col;
+    const owner=x.owned[i];
+    const cls=(x.pos===i?' me':'')+(x.botPos===i?' bot':'');
+    const price=prices[i];
+    const label=price?fa(Math.round(price/1000000))+'م':'';
+    $('board').children[idx].outerHTML=
+      `<div class="square${cls}" style="grid-row:${r+1};grid-column:${col+1}">
+      <div class="color" style="background:${colors[i]||'#cbd5e1'}"></div>
+      <span>${esc(n)}</span>
+      <b>${owner==='me'?'👤':owner==='bot'?'🤖':label}</b></div>`;
+  });
+  $('playerCash').textContent=gameMoney(x.cash);
+  $('botCash').textContent=gameMoney(x.bot);
+  $('turnLabel').textContent=x.turn==='me'?'شما':'رقیب';
+  $('gameMessage').textContent=x.message;
+  $('rollBtn').disabled=!!x.over||x.turn!=='me';
+
+  let actions='';
+  if(!x.over && x.turn==='me' && x.pendingBuy!=null && !x.owned[x.pendingBuy]){
+    const i=Number(x.pendingBuy);
+    actions=`<button onclick="buyProperty(${i})">خرید ملک (${gameMoney(prices[i])})</button>
+    <button onclick="passProperty()">رد خرید</button>`;
+  }else if(!x.over && x.owned[x.pos]==='me' && prices[x.pos]){
+    actions='<button onclick="buildHouse()">ساخت خانه (۵۰ میلیون)</button><button onclick="mortgage()">رهن ملک</button>';
+  }
+  $('gameActions').innerHTML=actions;
+
+  const list=Object.keys(x.owned)
+    .filter(k=>x.owned[k]==='me')
+    .map(k=>`<span class="entry">${esc(names[k])} — ${gameMoney(prices[k])} | خانه: ${fa(x.houses[k]||0)}</span>`)
+    .join('');
+  $('owned').innerHTML=list||'هنوز ملکی ندارید.';
+
+  renderAnnualReport();
+  saveGameOnly();
+  if(window.renderMonopoly3D)window.renderMonopoly3D(x,p,names,prices,colors);
+}
+
+function checkGameBankruptcy(x){
+  if(x.cash<0 || x.bot<0){
+    x.over=true;
+    x.message+=' بازی به دلیل ورشکستگی پایان یافت.';
+  }
+}
+
+function movePlayer(who,d){
+  const x=g();
+  if(x.over)return;
+  const pos=who==='me'?'pos':'botPos';
+  const cash=who==='me'?'cash':'bot';
+  const ledger=x.ledger[who];
+  const old=x[pos];
+  x[pos]=(x[pos]+d)%40;
+  const i=x[pos],owner=x.owned[i],price=prices[i];
+
+  x.message=(who==='me'?'شما':'رقیب')+' '+fa(d)+' خانه حرکت کرد و به «'+names[i]+'» رسید.';
+
+  // عبور از خانه شروع هیچ پاداشی ندارد.
+  if(i===30){
+    x[pos]=10;
+    if(who==='me')x.jailed=1;
+    else x.botJailed=1;
+    x.message+=' انتقال به بازداشتگاه!';
+    playGameSound('jail');
+    return;
+  }
+
+  if(i===4){
+    x[cash]-=20000000;
+    ledger.tax+=20000000;
+    x.message+=' مالیات شهری: ۲۰ میلیون تومان.';
+  }else if(i===38){
+    x[cash]-=10000000;
+    ledger.tax+=10000000;
+    x.message+=' مالیات لوکس: ۱۰ میلیون تومان.';
+  }else if([2,7,17,22,33,36].includes(i)){
+    const cards=[
+      ['پاداش فرصت: ۲۰ میلیون تومان دریافت کردید.',20000000],
+      ['هزینه تعمیرات: ۱۰ میلیون تومان پرداخت کردید.',-10000000],
+      ['جایزه مسابقه: ۳۰ میلیون تومان دریافت کردید.',30000000],
+      ['عوارض شهری: ۱۵ میلیون تومان پرداخت کردید.',-15000000],
+      ['سود سرمایه‌گذاری: ۱۶ میلیون تومان دریافت کردید.',16000000]
+    ];
+    const card=cards[Math.floor(Math.random()*cards.length)];
+    x[cash]+=card[1];
+    ledger.event+=card[1];
+    x.message+=' '+card[0];
+  }else if(price){
+    if(!owner){
+      if(who==='me'){
+        x.pendingBuy=i;
+        x.message+=' قیمت ملک '+gameMoney(price)+' است.';
+      }else if(x.bot>=price){
+        x.owned[i]='bot';
+        x.bot-=price;
+        x.message+=' رقیب ملک را خرید.';
+      }
+    }else if(owner!==who){
+      const rent=Math.round(price*(0.05+0.025*(x.houses[i]||0)));
+      x[cash]-=rent;
+      const receiver=owner==='me'?'me':'bot';
+      x.ledger[receiver].rentIncome+=rent;
+      ledger.rentExpense+=rent;
+      x.message+=' اجاره '+gameMoney(rent)+' پرداخت شد.';
+    }
+  }
+
+  if(x.message.includes('اجاره'))playGameSound('rent');
+  else if(x.message.includes('مالیات')||x.message.includes('عوارض')||x.message.includes('تعمیرات'))playGameSound('tax');
+  else if(x.message.includes('پاداش')||x.message.includes('جایزه')||x.message.includes('سود'))playGameSound('reward');
+  else if(x.message.includes('ملک را خرید'))playGameSound('buy');
+  else playGameSound('move');
+
+  checkGameBankruptcy(x);
+}
+
+function buyProperty(i){
+  const x=g(),p=prices[i];
+  if(x.over||x.turn!=='me'||x.owned[i]||!p||x.cash<p)
+    return toast('شرایط خرید فراهم نیست.');
+  x.cash-=p;
+  x.owned[i]='me';
+  x.message='ملک «'+names[i]+'» به قیمت '+gameMoney(p)+' خریداری شد.';
+  playGameSound('buy');
+  x.pendingBuy=null;
+  renderGame();
+  endUserTurn();
+}
+
+function passProperty(){
+  const x=g();
+  x.pendingBuy=null;
+  x.message='از خرید ملک صرف‌نظر کردید.';
+  renderGame();
+  endUserTurn();
+}
+
+function endUserTurn(){
+  const x=g();
+  if(x.over)return;
+  x.pendingBuy=null;
+  x.turn='bot';
+  renderGame();
+  setTimeout(botTurn,900);
+}
+
+function finishGameYear(x){
+  const me=x.ledger.me,bot=x.ledger.bot;
+
+  // حقوق و هزینه زندگی فقط یک بار در پایان هر سال.
+  x.cash+=ECONOMY_SALARY-ECONOMY_LIVING;
+  x.bot+=ECONOMY_SALARY-ECONOMY_LIVING;
+  me.salary+=ECONOMY_SALARY;
+  me.living+=ECONOMY_LIVING;
+  bot.salary+=ECONOMY_SALARY;
+  bot.living+=ECONOMY_LIVING;
+
+  const meNetRent=me.rentIncome-me.rentExpense;
+  const snapshot={
+    year:x.year,
+    me:{
+      profit:gameYearProfit(me),
+      netRent:meNetRent,
+      netWorth:gameNetWorth(x,'me'),
+      salary:me.salary,
+      rentIncome:me.rentIncome,
+      rentExpense:me.rentExpense,
+      tax:me.tax,
+      living:me.living,
+      event:me.event,
+      construction:me.construction
+    },
+    bot:{
+      profit:gameYearProfit(bot),
+      netRent:bot.rentIncome-bot.rentExpense,
+      netWorth:gameNetWorth(x,'bot')
+    }
+  };
+  x.history.push(snapshot);
+
+  if(meNetRent>=ECONOMY_RENT_TARGET)x.independentYears++;
+  else x.independentYears=0;
+
+  x.message='گزارش پایان سال '+fa(x.year)+' ثبت شد. سود خالص شما: '+gameMoney(snapshot.me.profit)+'.';
+
+  if(x.cash<0||x.bot<0){
+    x.over=true;
+    x.message+=' بازی به دلیل ورشکستگی پایان یافت.';
+  }else if(x.independentYears>=2){
+    x.over=true;
+    x.message+=' تبریک! شما دو سال متوالی به استقلال مالی رسیدید.';
+  }else if(x.year>=10){
+    x.over=true;
+    x.message+=' ده سال به پایان رسید؛ گزارش نهایی عملکرد اقتصادی آماده است.';
+  }else{
+    x.year++;
+    x.ledger=freshLedger();
+  }
+}
+
+function botTurn(){
+  const x=g();
+  if(x.over)return;
+  const d=2+Math.floor(Math.random()*11);
+  movePlayer('bot',d);
+  x.turn='me';
+  x.round++;
+  if(x.round%10===0)finishGameYear(x);
+  checkGameBankruptcy(x);
+  renderGame();
+}
+
+function buildHouse(){
+  const x=g(),i=x.pos;
+  if(x.over||x.owned[i]!=='me'||(x.houses[i]||0)>=4||x.cash<ECONOMY_HOUSE)
+    return toast('برای ساخت خانه باید مالک ملک باشید، کمتر از چهار خانه داشته باشید و ۵۰ میلیون تومان موجودی داشته باشید.');
+  x.houses[i]=(x.houses[i]||0)+1;
+  x.cash-=ECONOMY_HOUSE;
+  x.ledger.me.construction+=ECONOMY_HOUSE;
+  x.message='خانه برای '+names[i]+' ساخته شد؛ هزینه ۵۰ میلیون تومان.';
+  playGameSound('build');
+  checkGameBankruptcy(x);
+  renderGame();
+}
+
+function mortgage(){
+  const x=g(),i=x.pos;
+  if(x.over||x.owned[i]!=='me')return;
+  const amount=Math.floor(prices[i]*0.5);
+  delete x.owned[i];
+  delete x.houses[i];
+  x.cash+=amount;
+  x.ledger.me.mortgage+=amount;
+  x.message='ملک به مبلغ '+gameMoney(amount)+' به رهن گذاشته شد.';
+  playGameSound('mortgage');
+  renderGame();
+}
+
+// قیمت‌ها و گزارش را پس از آماده‌شدن صفحه تازه‌سازی کن.
+renderGame();
+// END FARAVANI 10 YEAR ECONOMY V1
+
+
+// SUPPORT QUESTIONS
+let activeUserSupportThread=null, activeAdminSupportThread=null;
+function supportEscape(v){return String(v??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));}
+function openAnswers(){show('answers');chooseAnswerMode('manager');if(!token){$('mySupportThreads').innerHTML='<div class="support-empty">برای استفاده ابتدا وارد حساب شوید.</div>';return;}loadMySupportThreads();}
+function chooseAnswerMode(mode){$('managerQuestionArea').hidden=mode!=='manager';}
+
+async function createSupportQuestion(){
+ if(!token)return toast('ابتدا وارد حساب شوید.');
+ const subject=$('supportSubject').value.trim(),message=$('supportFirstMessage').value.trim();
+ if(!message)return toast('متن سؤال را بنویسید.');
+ try{const r=await api('/api/support/threads',{subject,message});$('supportSubject').value='';$('supportFirstMessage').value='';await loadMySupportThreads();if(r.data?.id)await openMySupportThread(r.data.id);toast('سؤال ارسال شد.');}
+ catch(e){toast(e.message);}
+}
+async function loadMySupportThreads(){
+ if(!token)return;
+ try{const r=await api('/api/support/threads',undefined,'GET'),a=r.data||[];
+ $('mySupportThreads').innerHTML=a.length?a.map(t=>`<button class="support-thread" onclick="openMySupportThread(${Number(t.id)})"><strong>${supportEscape(t.subject)}</strong><small>${t.status==='waiting_user'?'منتظر پاسخ شما':'در انتظار پاسخ مدیر'} · ${supportEscape(t.last_message||'')}</small></button>`).join(''):'<div class="support-empty">هنوز سؤالی ثبت نکرده‌اید.</div>';}
+ catch(e){$('mySupportThreads').textContent=e.message;}
+}
+async function openMySupportThread(id){
+ try{const r=await api(`/api/support/threads/${id}/messages`,undefined,'GET');activeUserSupportThread=Number(id);
+ $('mySupportConversation').innerHTML=(r.data.messages||[]).map(m=>`<div class="support-message ${m.sender_role==='admin'?'admin':''}"><strong>${m.sender_role==='admin'?'مدیر برنامه':'شما'}</strong><div>${supportEscape(m.message)}</div><small>${supportEscape(new Date(m.created_at).toLocaleString('fa-IR'))}</small></div>`).join('');
+ $('mySupportReplyArea').hidden=false;}
+ catch(e){toast(e.message);}
+}
+async function sendMySupportReply(){
+ const message=$('mySupportReply').value.trim();if(!activeUserSupportThread||!message)return toast('گفت‌وگو و متن پیام را بررسی کنید.');
+ try{await api(`/api/support/threads/${activeUserSupportThread}/messages`,{message});$('mySupportReply').value='';await openMySupportThread(activeUserSupportThread);await loadMySupportThreads();toast('پیام ارسال شد.');}
+ catch(e){toast(e.message);}
+}
+async function loadAdminSupportThreads(){
+ if(!token||role!=='admin')return toast('دسترسی مدیر لازم است.');
+ try{const r=await api('/api/admin/support/threads',undefined,'GET'),a=r.data||[];
+ $('adminSupportThreads').innerHTML=a.length?a.map(t=>`<button class="support-thread" onclick="openAdminSupportThread(${Number(t.id)})"><strong>${supportEscape(t.subject)}</strong><small>کاربر: ${supportEscape(t.display_name||t.email||t.user_id)} · ${t.status==='waiting_admin'?'در انتظار مدیر':'منتظر کاربر'} · ${supportEscape(t.last_message||'')}</small></button>`).join(''):'<div class="support-empty">سؤالی ثبت نشده است.</div>';}
+ catch(e){$('adminSupportThreads').textContent=e.message;}
+}
+async function openAdminSupportThread(id){
+ try{const r=await api(`/api/support/threads/${id}/messages`,undefined,'GET');activeAdminSupportThread=Number(id);
+ $('adminSupportConversation').innerHTML=(r.data.messages||[]).map(m=>`<div class="support-message ${m.sender_role==='admin'?'admin':''}"><strong>${m.sender_role==='admin'?'مدیر':'کاربر'}</strong><div>${supportEscape(m.message)}</div><small>${supportEscape(new Date(m.created_at).toLocaleString('fa-IR'))}</small></div>`).join('');
+ $('adminSupportReplyArea').hidden=false;}
+ catch(e){toast(e.message);}
+}
+async function sendAdminSupportReply(){
+ const message=$('adminSupportReply').value.trim();if(!activeAdminSupportThread||!message)return toast('گفت‌وگو و متن پاسخ را بررسی کنید.');
+ try{await api(`/api/support/threads/${activeAdminSupportThread}/messages`,{message});$('adminSupportReply').value='';await openAdminSupportThread(activeAdminSupportThread);await loadAdminSupportThreads();toast('پاسخ ارسال شد.');}
+ catch(e){toast(e.message);}
+}
+
+
+// Web-search AI assistant UI.
+let activeWebAiConversationId = null;
+
+function openWebAssistant() {
+  show('assistant');
+  if (!token) {
+    $('aiConversationList').innerHTML =
+      '<p class="support-empty">برای استفاده از دستیار ابتدا وارد حساب شوید.</p>';
+    $('chatLog').innerHTML = '';
+    return;
+  }
+  loadAiConversations();
+}
+
+function startNewAiConversation() {
+  activeWebAiConversationId = null;
+  $('chatLog').innerHTML =
+    '<div class="ai-welcome">سلام! سؤال خود را درباره بازی فراوانی، مونوپولی، هدف‌گذاری یا موضوعات موفقیت بنویسید.</div>';
+  $('chatInput').value = '';
+  $('chatInput').focus();
+}
+
+async function loadAiConversations() {
+  if (!token) return toast('ابتدا وارد حساب شوید.');
+  try {
+    const r = await api('/api/ai/web/conversations', null, 'GET');
+    const items = r.data || [];
+
+    $('aiConversationList').innerHTML = items.length
+      ? items.map(c => {
+          const id = String(c.id);
+          if (!/^\d+$/.test(id)) return '';
+          return `<button class="ai-history-item" onclick="openAiConversation('${id}')">
+            <strong>${esc(c.title || 'گفت‌وگوی جدید')}</strong>
+            <small>${esc(c.last_message || '')}</small>
+          </button>`;
+        }).join('')
+      : '<p class="support-empty">هنوز گفت‌وگویی ثبت نشده است.</p>';
+  } catch (e) {
+    $('aiConversationList').innerHTML =
+      `<p class="support-empty">${esc(e.message)}</p>`;
+  }
+}
+
+function renderAiMessage(role, message, sources) {
+  const mine = role === 'user';
+  let html = `<div class="bubble ${mine ? 'me' : 'ai-answer'}">${esc(message)}`;
+
+  if (!mine && Array.isArray(sources) && sources.length) {
+    html += '<div class="ai-sources"><strong>منابع و لینک‌ها:</strong>';
+    for (const source of sources) {
+      const url = String(source.url || '');
+      if (!/^https?:\/\//i.test(url)) continue;
+      html += `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(source.title || url)}</a>`;
+    }
+    html += '</div>';
+  }
+
+  html += '</div>';
+  $('chatLog').insertAdjacentHTML('beforeend', html);
+}
+
+async function openAiConversation(id) {
+  if (!token || !/^\d+$/.test(String(id))) return;
+  try {
+    const r = await api(
+      '/api/ai/web/conversations/' + encodeURIComponent(id),
+      null,
+      'GET'
+    );
+
+    activeWebAiConversationId = String(id);
+    $('chatLog').innerHTML = '';
+
+    for (const m of (r.data || [])) {
+      renderAiMessage(m.sender_role, m.message, m.sources);
+    }
+
+    $('chatLog').scrollTop = $('chatLog').scrollHeight;
+  } catch (e) {
+    toast(e.message);
+  }
+}
+
+async function sendWebSearchChat() {
+  if (!token) return toast('برای استفاده ابتدا وارد حساب شوید.');
+
+  const input = $('chatInput');
+  const button = $('aiSendButton');
+  const message = input.value.trim();
+
+  if (!message) return;
+  if (message.length > 4000) return toast('متن پرسش بیش از حد طولانی است.');
+
+  input.value = '';
+  renderAiMessage('user', message);
+  $('chatLog').scrollTop = $('chatLog').scrollHeight;
+
+  button.disabled = true;
+  button.textContent = 'در حال دریافت پاسخ و بررسی منابع...';
+
+  try {
+    const payload = { message };
+    if (activeWebAiConversationId) {
+      payload.conversationId = activeWebAiConversationId;
+    }
+
+    const r = await api('/api/ai/web/chat', payload);
+    activeWebAiConversationId = String(r.data.conversationId);
+
+    renderAiMessage('assistant', r.data.answer, r.data.sources || []);
+    $('chatLog').scrollTop = $('chatLog').scrollHeight;
+    await loadAiConversations();
+  } catch (e) {
+    renderAiMessage('assistant', 'خطا: ' + e.message);
+  } finally {
+    button.disabled = false;
+    button.textContent = 'ارسال پرسش';
+  }
 }
