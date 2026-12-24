@@ -277,3 +277,30 @@ nav button{
  .gameinfo span{font-size:10px}
  .gameinfo b{font-size:14px}
 }
+
+
+/* Game sound controls */
+.game-sound-settings{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    flex-wrap:wrap;
+    gap:10px;
+    margin:12px 0;
+    padding:12px 14px;
+    border:1px solid #c9a653;
+    border-radius:14px;
+    background:linear-gradient(145deg,#fff8e6,#e9d8ae);
+    color:#254632;
+    box-shadow:0 4px 10px #001c1622;
+}
+.game-sound-settings label{
+    display:flex;
+    align-items:center;
+    gap:7px;
+    font-weight:800;
+}
+.game-sound-settings input[type="range"]{
+    width:120px;
+    accent-color:#98712d;
+}

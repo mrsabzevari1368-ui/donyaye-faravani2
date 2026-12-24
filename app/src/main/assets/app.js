@@ -53,16 +53,97 @@ async function sendChat(){const m=$('chatInput').value.trim();if(!m)return;$('ch
 async function syncState(){if(!token)return;try{const safeState={...data,transactions:(data.transactions||[]).map(({photo,...t})=>t)};await api('/api/user/state',{state:safeState},'PUT')}catch(e){console.log('sync',e.message)}}async function loadState(){if(!token)return;try{const r=await api('/api/user/state',null,'GET');if(r.data&&r.data.state){const localPhotos=Object.fromEntries((data.transactions||[]).filter(t=>t.photo).map(t=>[String(t.id),t.photo]));data={...data,...r.data.state};data.dailyAmount=Number(data.dailyAmount||0);data.transactions=(data.transactions||[]).map(t=>({...t,photo:localPhotos[String(t.id)]||t.photo||null}));save();renderTransactions();updateHome();toast('اطلاعات از سرور همگام شد.')}}catch(e){console.log(e.message)}}
 // Property-trading board game: original Persian property names and artwork, using familiar dice, rent, chance, jail and development mechanics.
 const names=['شروع','خیابان بهار','صندوق شانس','خیابان لاله','مالیات شهری','ایستگاه شمال','خیابان سرو','کارت رویداد','خیابان نسترن','خیابان ارغوان','بازداشتگاه','خیابان دریا','شرکت انرژی','خیابان ساحل','خیابان باران','ایستگاه شرق','خیابان سپیدار','صندوق شانس','خیابان یاس','خیابان آفتاب','پارک آزاد','خیابان نیلوفر','کارت رویداد','خیابان کوهستان','خیابان جنگل','ایستگاه جنوب','خیابان نارون','خیابان رز','شرکت آب','خیابان چشمه','برو به بازداشتگاه','خیابان الماس','خیابان کهکشان','صندوق شانس','خیابان ستاره','ایستگاه غرب','کارت رویداد','خیابان قصر','مالیات لوکس','خیابان فراوانی'];const prices={1:60,3:60,5:200,6:100,8:100,9:120,11:140,12:150,13:140,14:160,15:200,16:180,18:180,19:200,21:220,23:220,24:240,25:200,26:260,27:260,28:150,29:280,31:300,32:320,34:350,35:200,37:400};const colors={1:'#8b5a2b',3:'#8b5a2b',6:'#8ed4ef',8:'#8ed4ef',9:'#8ed4ef',11:'#d83b86',13:'#d83b86',14:'#d83b86',16:'#f28c28',18:'#f28c28',19:'#f28c28',21:'#d92929',23:'#d92929',24:'#d92929',26:'#f6d547',27:'#f6d547',29:'#f6d547',31:'#27864b',32:'#27864b',34:'#27864b',37:'#214caa'};
+
+let gameAudioContext = null;
+
+function gameSoundEnabled() {
+    return localStorage.getItem('df_game_sound') !== 'off';
+}
+
+function gameSoundVolume() {
+    const value = Number(localStorage.getItem('df_game_volume') ?? '0.45');
+    return Math.max(0, Math.min(1, Number.isFinite(value) ? value : 0.45));
+}
+
+function setGameSoundEnabled(enabled) {
+    localStorage.setItem('df_game_sound', enabled ? 'on' : 'off');
+    if (enabled) playGameSound('move');
+}
+
+function setGameSoundVolume(value) {
+    const volume = Math.max(0, Math.min(1, Number(value) || 0));
+    localStorage.setItem('df_game_volume', String(volume));
+}
+
+function initGameSoundSettings() {
+    const toggle = $('gameSoundToggle');
+    const slider = $('gameSoundVolume');
+    if (toggle) toggle.checked = gameSoundEnabled();
+    if (slider) slider.value = String(gameSoundVolume());
+}
+
+function playGameSound(type) {
+    if (!gameSoundEnabled() || gameSoundVolume() <= 0) return;
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) return;
+
+    try {
+        if (!gameAudioContext) gameAudioContext = new AudioContextClass();
+        if (gameAudioContext.state === 'suspended') gameAudioContext.resume();
+
+        const patterns = {
+            dice: [[280,.07,'square'],[420,.07,'square'],[620,.09,'square']],
+            move: [[540,.045,'triangle']],
+            buy: [[660,.10,'sine'],[880,.16,'sine']],
+            rent: [[330,.11,'sawtooth'],[220,.14,'sawtooth']],
+            reward: [[660,.10,'sine'],[880,.10,'sine'],[1100,.18,'sine']],
+            tax: [[260,.13,'triangle']],
+            jail: [[180,.20,'sawtooth']],
+            build: [[440,.08,'triangle'],[660,.13,'triangle']],
+            mortgage: [[380,.12,'sine']]
+        };
+
+        const notes = patterns[type] || patterns.move;
+        const volume = gameSoundVolume();
+
+        notes.forEach((note, index) => {
+            const [frequency, duration, wave] = note;
+            const start = gameAudioContext.currentTime + index * .09;
+            const oscillator = gameAudioContext.createOscillator();
+            const gain = gameAudioContext.createGain();
+
+            oscillator.type = wave;
+            oscillator.frequency.setValueAtTime(frequency, start);
+            gain.gain.setValueAtTime(.0001, start);
+            gain.gain.exponentialRampToValueAtTime(
+                Math.max(.0002, volume * .11), start + .012
+            );
+            gain.gain.exponentialRampToValueAtTime(.0001, start + duration);
+            oscillator.connect(gain);
+            gain.connect(gameAudioContext.destination);
+            oscillator.start(start);
+            oscillator.stop(start + duration + .02);
+        });
+    } catch (error) {
+        console.warn('Game audio unavailable:', error);
+    }
+}
+
 function freshGame(){return{cash:1500,bot:1500,pos:0,botPos:0,turn:'me',owned:{},houses:{},jailed:0,botJailed:0,round:0,over:false,message:'بازی آغاز شد؛ تاس بیندازید.'}}function newGame(){data.game=freshGame();save();renderGame();toast('بازی جدید شروع شد.')}function g(){if(!data.game)data.game=freshGame();return data.game}
 function boardPositions(){let a=[];for(let c=10;c>=0;c--)a.push([10,c]);for(let r=9;r>=0;r--)a.push([r,0]);for(let c=1;c<=10;c++)a.push([0,c]);for(let r=1;r<=9;r++)a.push([r,10]);return a}
 function renderGame(){let x=g(),p=boardPositions();$('board').style.gridTemplateColumns='repeat(11,minmax(0,1fr))';$('board').innerHTML=Array.from({length:121},()=>'<div></div>').join('');names.forEach((n,i)=>{const [r,c]=p[i],idx=r*11+c;let owner=x.owned[i],cls=(x.pos===i?' me':'')+(x.botPos===i?' bot':'');let price=prices[i];$('board').children[idx].outerHTML=`<div class="square${cls}" style="grid-row:${r+1};grid-column:${c+1}"><div class="color" style="background:${colors[i]||'#cbd5e1'}"></div><span>${esc(n)}</span><b>${owner==='me'?'👤':owner==='bot'?'🤖':price?fa(price):''}</b></div>`});$('playerCash').textContent=fa(x.cash);$('botCash').textContent=fa(x.bot);$('turnLabel').textContent=x.turn==='me'?'شما':'رقیب';$('gameMessage').textContent=x.message;$('rollBtn').disabled=x.over||x.turn!=='me';$('gameActions').innerHTML='';const tile=names[x.pos];if(x.owned[x.pos]==='me'&&prices[x.pos])$('gameActions').innerHTML='<button onclick="buildHouse()">ساخت خانه</button><button onclick="mortgage()">رهن ملک</button>';const list=Object.keys(x.owned).filter(k=>x.owned[k]==='me').map(k=>`<span class="entry">${esc(names[k])} — ${fa(prices[k])} تومان</span>`).join('');$('owned').innerHTML=list||'هنوز ملکی ندارید.';saveGameOnly();if(window.renderMonopoly3D)window.renderMonopoly3D(x,p,names,prices,colors)}
 function saveGameOnly(){store.set('game',data.game)}function rollDice(){let x=g();if(x.over||x.turn!=='me')return;let d=1+Math.floor(Math.random()*6)+Math.floor(Math.random()*6);movePlayer('me',d);if(!x.over&&x.pendingBuy==null)endUserTurn();else renderGame()}
 function endUserTurn(){let x=g();if(x.over)return; x.pendingBuy=null;x.turn='bot';renderGame();setTimeout(botTurn,900)}
-function movePlayer(who,d){let x=g(),pos=who==='me'?'pos':'botPos',cash=who==='me'?'cash':'bot',other=who==='me'?'bot':'me';let old=x[pos];x[pos]=(x[pos]+d)%40;if(x[pos]<old)x[cash]+=200;let i=x[pos],owner=x.owned[i],price=prices[i];x.message=(who==='me'?'شما':'رقیب')+' '+fa(d)+' خانه حرکت کرد و به «'+names[i]+'» رسید.';if(i===30){x[pos]=10;if(who==='me')x.jailed=1;else x.botJailed=1;x.message+=' انتقال به بازداشتگاه!';return}if(i===4){x[cash]-=200;x.message+=' مالیات شهری: ۲۰۰';}else if(i===38){x[cash]-=100;x.message+=' مالیات لوکس: ۱۰۰';}else if(i===2||i===7||i===17||i===22||i===33||i===36){let cards=[['پاداش فرصت: ۱۰۰ دریافت کردید.',100],['هزینه تعمیرات: ۵۰ پرداخت کردید.',-50],['جایزه مسابقه: ۱۵۰ دریافت کردید.',150],['عوارض شهری: ۷۵ پرداخت کردید.',-75],['سود سرمایه‌گذاری: ۸۰ دریافت کردید.',80]];let card=cards[Math.floor(Math.random()*cards.length)];x[cash]+=card[1];x.message+=' '+card[0]}else if(price){if(!owner){if(who==='me'){x.pendingBuy=i;x.message+=` قیمت ملک ${fa(price)} است.`;$('gameActions').innerHTML=`<button onclick="buyProperty(${i})">خرید ملک (${fa(price)})</button><button onclick="passProperty()">رد خرید</button>`}else if(x.bot>=price){x.owned[i]='bot';x.bot-=price;x.message+=' رقیب ملک را خرید.'}}else if(owner!==who){let rent=Math.round(price*(x.houses[i]?0.25+0.15*x.houses[i]:0.12));x[cash]-=rent;x[owner==='me'?'cash':'bot']+=rent;x.message+=` اجاره ${fa(rent)} پرداخت شد.`}}if(x.cash<0||x.bot<0){x.over=true;x.message+=' بازی به دلیل ورشکستگی پایان یافت.'}}
-function buyProperty(i){let x=g(),p=prices[i];if(x.turn!=='me'||x.owned[i]||x.cash<p)return toast('شرایط خرید فراهم نیست.');x.cash-=p;x.owned[i]='me';x.message='ملک «'+names[i]+'» خریداری شد.';x.pendingBuy=null;renderGame();endUserTurn()}function passProperty(){let x=g();$('gameActions').innerHTML='';x.pendingBuy=null;x.message='از خرید ملک صرف‌نظر کردید.';renderGame();endUserTurn()}
+function movePlayer(who,d){let x=g(),pos=who==='me'?'pos':'botPos',cash=who==='me'?'cash':'bot',other=who==='me'?'bot':'me';let old=x[pos];x[pos]=(x[pos]+d)%40;if(x[pos]<old)x[cash]+=200;let i=x[pos],owner=x.owned[i],price=prices[i];x.message=(who==='me'?'شما':'رقیب')+' '+fa(d)+' خانه حرکت کرد و به «'+names[i]+'» رسید.';if(i===30){x[pos]=10;if(who==='me')x.jailed=1;else x.botJailed=1;x.message+=' انتقال به بازداشتگاه!';playGameSound('jail');return}if(i===4){x[cash]-=200;x.message+=' مالیات شهری: ۲۰۰';}else if(i===38){x[cash]-=100;x.message+=' مالیات لوکس: ۱۰۰';}else if(i===2||i===7||i===17||i===22||i===33||i===36){let cards=[['پاداش فرصت: ۱۰۰ دریافت کردید.',100],['هزینه تعمیرات: ۵۰ پرداخت کردید.',-50],['جایزه مسابقه: ۱۵۰ دریافت کردید.',150],['عوارض شهری: ۷۵ پرداخت کردید.',-75],['سود سرمایه‌گذاری: ۸۰ دریافت کردید.',80]];let card=cards[Math.floor(Math.random()*cards.length)];x[cash]+=card[1];x.message+=' '+card[0]}else if(price){if(!owner){if(who==='me'){x.pendingBuy=i;x.message+=` قیمت ملک ${fa(price)} است.`;$('gameActions').innerHTML=`<button onclick="buyProperty(${i})">خرید ملک (${fa(price)})</button><button onclick="passProperty()">رد خرید</button>`}else if(x.bot>=price){x.owned[i]='bot';x.bot-=price;x.message+=' رقیب ملک را خرید.'}}else if(owner!==who){let rent=Math.round(price*(x.houses[i]?0.25+0.15*x.houses[i]:0.12));x[cash]-=rent;x[owner==='me'?'cash':'bot']+=rent;x.message+=` اجاره ${fa(rent)} پرداخت شد.`}}if(x.message.includes('اجاره'))playGameSound('rent');
+else if(x.message.includes('مالیات')||x.message.includes('عوارض')||x.message.includes('تعمیرات'))playGameSound('tax');
+else if(x.message.includes('پاداش')||x.message.includes('جایزه')||x.message.includes('سود')||x.message.includes('دریافت'))playGameSound('reward');
+else if(x.message.includes('ملک را خرید'))playGameSound('buy');
+else playGameSound('move');
+if(x.cash<0||x.bot<0){x.over=true;x.message+=' بازی به دلیل ورشکستگی پایان یافت.'}}
+function buyProperty(i){let x=g(),p=prices[i];if(x.turn!=='me'||x.owned[i]||x.cash<p)return toast('شرایط خرید فراهم نیست.');x.cash-=p;x.owned[i]='me';x.message='ملک «'+names[i]+'» خریداری شد.';playGameSound('buy');x.pendingBuy=null;renderGame();endUserTurn()}function passProperty(){let x=g();$('gameActions').innerHTML='';x.pendingBuy=null;x.message='از خرید ملک صرف‌نظر کردید.';renderGame();endUserTurn()}
 function botTurn(){let x=g();if(x.over)return;let d=2+Math.floor(Math.random()*11);movePlayer('bot',d);x.turn='me';x.round++;if(x.cash<0||x.bot<0){x.over=true;x.message+=' بازی تمام شد.'}renderGame()}
-function buildHouse(){let x=g(),i=x.pos;if(x.owned[i]!=='me'||x.cash<100)return toast('برای ساخت خانه باید مالک ملک باشید و ۱۰۰ واحد داشته باشید.');x.houses[i]=(x.houses[i]||0)+1;if(x.houses[i]>4)x.houses[i]=4;x.cash-=100;x.message='خانه برای '+names[i]+' ساخته شد؛ اجاره افزایش یافت.';renderGame()}
-function mortgage(){let x=g(),i=x.pos;if(x.owned[i]!=='me')return;delete x.owned[i];x.cash+=Math.floor(prices[i]*.5);x.message='ملک به رهن گذاشته شد.';renderGame()}
+function buildHouse(){let x=g(),i=x.pos;if(x.owned[i]!=='me'||x.cash<100)return toast('برای ساخت خانه باید مالک ملک باشید و ۱۰۰ واحد داشته باشید.');x.houses[i]=(x.houses[i]||0)+1;if(x.houses[i]>4)x.houses[i]=4;x.cash-=100;x.message='خانه برای '+names[i]+' ساخته شد؛ اجاره افزایش یافت.';playGameSound('build');renderGame()}
+function mortgage(){let x=g(),i=x.pos;if(x.owned[i]!=='me')return;delete x.owned[i];x.cash+=Math.floor(prices[i]*.5);x.message='ملک به رهن گذاشته شد.';playGameSound('mortgage');renderGame()}
 $('today').textContent=new Date().toLocaleDateString('fa-IR');updateHome();renderTransactions();renderProgress();renderNotes();renderRewards();renderGame();checkServer();if(token)loadState();
 
 // --- v5.1 role separation and manager-published learning library ---
@@ -492,10 +573,12 @@ try {
 }
 
 let diceBusy = false;
+initGameSoundSettings();
 function rollDice() {
   const game = g();
   if (diceBusy || game.over || game.turn !== 'me') return;
   diceBusy = true;
+  playGameSound('dice');
   const die = $('diceCube');
   if (die) die.classList.add('rolling');
   $('rollBtn').disabled = true;
