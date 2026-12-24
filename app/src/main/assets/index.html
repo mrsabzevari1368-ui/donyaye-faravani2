@@ -59,7 +59,14 @@
     min="0" max="1" step="0.05" value="0.45"
     oninput="setGameSoundVolume(this.value)">
 </div>
-<div class="gameinfo"><span>دارایی شما: <b id="playerCash">۱۵۰۰</b></span><span>دارایی رقیب: <b id="botCash">۱۵۰۰</b></span><span>نوبت: <b id="turnLabel">شما</b></span></div><div class="board-stage"><div id="board" class="board"></div></div><div class="card"><div id="gameMessage">برای شروع بازی، تاس بیندازید.</div><button class="primary roll-control" id="rollBtn" onclick="rollDice()"><span class="dice-cube" id="diceCube" aria-hidden="true">⚄</span><span>انداختن تاس و حرکت</span></button><div class="gameactions" id="gameActions"></div><button class="muted" onclick="newGame()">شروع بازی جدید</button></div><h3>املاک شما</h3><div id="owned"></div></section>
+<div class="gameinfo"><span>دارایی شما: <b id="playerCash">۱۵۰۰</b></span><span>دارایی رقیب: <b id="botCash">۱۵۰۰</b></span><span>نوبت: <b id="turnLabel">شما</b></span></div><div class="board-stage"><div id="board" class="board"></div></div>
+<div class="camera-controls">
+<button type="button" onclick="setMonopolyCameraMode('smart')">هوشمند</button>
+<button type="button" onclick="setMonopolyCameraMode('overview')">نمای کلی</button>
+<button type="button" onclick="zoomMonopolyCamera(-0.12)">−</button>
+<button type="button" onclick="zoomMonopolyCamera(0.12)">+</button>
+</div>
+<div class="card"><div id="gameMessage">برای شروع بازی، تاس بیندازید.</div><button class="primary roll-control" id="rollBtn" onclick="rollDice()"><span class="dice-cube" id="diceCube" aria-hidden="true">⚄</span><span>انداختن تاس و حرکت</span></button><div class="gameactions" id="gameActions"></div><button class="muted" onclick="newGame()">شروع بازی جدید</button></div><h3>املاک شما</h3><div id="owned"></div></section>
 
 <section id="library" class="page"><h2>کتابخانه و آموزش‌ها</h2><p>دوره‌ها و فایل‌هایی که مدیر منتشر کرده است در این بخش نمایش داده می‌شوند.</p><button class="primary" onclick="loadPublishedContent()">به‌روزرسانی محتوا</button><div id="publishedContent"><p>برای مشاهده محتوای منتشرشده وارد حساب شوید.</p></div><div id="contentViewer" class="card" hidden></div></section>
 <section id="assistant" class="page"><h2>دستیار هوشمند فراوانی</h2><p>برای استفاده از دستیار، سرور و کلید API باید توسط مدیر پیکربندی شده باشد.</p><div id="chatLog" class="chatlog"></div><textarea id="chatInput" rows="3" placeholder="پیام خود را بنویسید..."></textarea><button class="primary" onclick="sendChat()">ارسال پیام</button></section>

@@ -3,6 +3,9 @@
 
 let scene,camera,renderer,stage,canvas,player,bot;
 let tiles=[],buildings=[],angle=.72,drag=null,started=false;
+let cameraMode='smart',cameraZoom=1,activeToken='player';
+let lastPlayerPos=null,lastBotPos=null,cameraLook=null;
+let cameraFocus=null,cameraFocusActive=false;
 let lastGame=null,lastPositions=null,lastNames=null,lastPrices=null,lastColors=null;
 
 const GOLD=0xd9b45f;
@@ -520,8 +523,12 @@ function clearBuildings(){
 }
 
 function refreshBoard(game,positions,names,prices,colors){
- lastGame=game;lastPositions=positions;lastNames=names;lastPrices=prices;lastColors=colors;
- if(!scene)return;
+ if(lastPlayerPos!==null && game.pos!==lastPlayerPos)activeToken='player';
+if(lastBotPos!==null && game.botPos!==lastBotPos)activeToken='bot';
+lastPlayerPos=game.pos;
+lastBotPos=game.botPos;
+lastGame=game;lastPositions=positions;lastNames=names;lastPrices=prices;lastColors=colors;
+if(!scene)return;
 
  clearBuildings();
 
@@ -586,8 +593,10 @@ function init(){
  scene.background=new THREE.Color(0x0b382b);
 
  camera=new THREE.PerspectiveCamera(38,1,.1,150);
- camera.position.set(14,13,15);
- camera.lookAt(0,0,0);
+cameraLook=new THREE.Vector3(0,.1,0);
+cameraFocus=new THREE.Vector3(0,.25,0);
+camera.position.set(14,13,15);
+camera.lookAt(0,0,0);
 
  try{
   renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false});
@@ -638,22 +647,78 @@ key.shadow.radius=4;
  resize();
 
  canvas.addEventListener('pointerdown',e=>{
-  drag={x:e.clientX};
-  canvas.setPointerCapture(e.pointerId);
- });
- canvas.addEventListener('pointermove',e=>{
-  if(!drag)return;
-  angle+=(e.clientX-drag.x)*.006;
-  drag.x=e.clientX;
- });
- canvas.addEventListener('pointerup',()=>drag=null);
- canvas.addEventListener('pointercancel',()=>drag=null);
+drag={x:e.clientX,y:e.clientY,startX:e.clientX,startY:e.clientY,moved:false};
+canvas.setPointerCapture(e.pointerId);
+});
+canvas.addEventListener('pointermove',e=>{
+if(!drag)return;
+const dx=e.clientX-drag.x;
+if(Math.abs(e.clientX-drag.startX)+Math.abs(e.clientY-drag.startY)>7)drag.moved=true;
+if(drag.moved){
+cameraMode='manual';
+angle+=dx*.006;
+}
+drag.x=e.clientX;
+drag.y=e.clientY;
+});
+canvas.addEventListener('pointerup',e=>{
+if(drag&&!drag.moved){
+const rect=canvas.getBoundingClientRect();
+const mouse=new THREE.Vector2(
+((e.clientX-rect.left)/rect.width)*2-1,
+-((e.clientY-rect.top)/rect.height)*2+1
+);
+const ray=new THREE.Raycaster();
+ray.setFromCamera(mouse,camera);
+const hit=ray.intersectObjects(tiles.map(t=>t.tile),false)[0];
+if(hit){
+cameraFocus.copy(hit.object.parent.position);
+cameraFocus.y=.25;
+cameraFocusActive=true;
+cameraMode='manual';
+cameraZoom=1.3;
+}
+}
+drag=null;
+});
+canvas.addEventListener('pointercancel',()=>drag=null);
+canvas.addEventListener('wheel',e=>{
+e.preventDefault();
+cameraMode='manual';
+cameraZoom=Math.max(.65,Math.min(2,cameraZoom+(e.deltaY<0?.12:-.12)));
+},{passive:false});
 
  const animate=()=>{
   requestAnimationFrame(animate);
   if(!renderer||!scene)return;
-  camera.position.set(Math.sin(angle)*19,13,Math.cos(angle)*19);
-  camera.lookAt(0,.1,0);
+  let tx=0,tz=0,ty=.1,radius=19,height=13,zoom=cameraZoom;
+if(cameraMode==='smart'){
+const focus=activeToken==='bot'?bot:player;
+if(focus){
+tx=focus.position.x;
+tz=focus.position.z;
+ty=.38;
+radius=7.5;
+height=5.2;
+}
+zoom=1;
+}else if(cameraMode==='manual'){
+if(cameraFocusActive){
+tx=cameraFocus.x;
+tz=cameraFocus.z;
+ty=cameraFocus.y;
+radius=8;
+height=6;
+}
+}
+const desired=new THREE.Vector3(
+tx+Math.sin(angle)*radius/zoom,
+ty+height/zoom,
+tz+Math.cos(angle)*radius/zoom
+);
+camera.position.lerp(desired,.075);
+cameraLook.lerp(new THREE.Vector3(tx,ty,tz),.09);
+camera.lookAt(cameraLook);
   if(player)player.rotation.y+=.003;
   if(bot)bot.rotation.y-=.003;
   renderer.render(scene,camera);
@@ -666,6 +731,22 @@ key.shadow.radius=4;
  return true;
 }
 
+window.setMonopolyCameraMode=function(mode){
+if(!['smart','overview','manual'].includes(mode))return;
+cameraMode=mode;
+if(mode==='smart'){
+cameraFocusActive=false;
+cameraZoom=1;
+}
+if(mode==='overview'){
+cameraFocusActive=false;
+cameraZoom=1;
+}
+};
+window.zoomMonopolyCamera=function(delta){
+cameraMode='manual';
+cameraZoom=Math.max(.65,Math.min(2,cameraZoom+delta));
+};
 window.renderMonopoly3D=function(game,positions,names,prices,colors){
  if(!started&&!init())return;
  refreshBoard(game,positions,names,prices,colors);

@@ -304,3 +304,27 @@ nav button{
     width:120px;
     accent-color:#98712d;
 }
+
+/* Smart camera controls */
+.camera-controls{
+ display:flex;
+ justify-content:center;
+ align-items:center;
+ flex-wrap:wrap;
+ gap:9px;
+ margin:12px 0 16px;
+}
+.camera-controls button{
+ min-width:48px;
+ padding:10px 15px;
+ border:1px solid #c9a653;
+ border-radius:12px;
+ background:linear-gradient(145deg,#fff3cf,#dfc078);
+ color:#234632;
+ font-weight:900;
+ box-shadow:0 4px 0 #9c7938,0 6px 12px #17291c30;
+}
+.camera-controls button:active{
+ transform:translateY(3px);
+ box-shadow:0 1px 0 #9c7938;
+}
