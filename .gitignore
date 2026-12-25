@@ -2,3 +2,10 @@
 .env
 server/.env
 server/server.js.backup-mail
+
+# Permanent Android release signing files
+*.jks
+*.keystore
+*.p12
+key.properties
+keystore.properties

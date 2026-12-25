@@ -31,7 +31,7 @@ function apiBase(){return 'https://donyae-faravani-api.onrender.com'}async funct
 
   let j={};
   try{j=await r.json()}catch(e){}
-  if(!r.ok)throw Error(j.error||('خطای سرور '+r.status));
+  if(!r.ok){const e=Error(j.error||('خطای سرور '+r.status));e.status=r.status;e.expiresIn=j.expiresIn||0;e.payload=j;throw e;}
   return j;
 }
 function toast(t){const e=$('toast');e.textContent=t;e.style.display='block';setTimeout(()=>e.style.display='none',2600)}function show(id){document.querySelectorAll('.page').forEach(x=>x.classList.remove('active'));$(id).classList.add('active');window.scrollTo(0,0);if(id==='wallet')renderTransactions();if(id==='progress')renderProgress();if(id==='rewards')renderRewards();if(id==='monopoly')renderGame();}
@@ -96,7 +96,9 @@ function checkServer(){
       }
     }
 
-    status.textContent='● سرور در دسترس نیست؛ دوباره تلاش کنید';
+    const errorName=lastError?.name||'UnknownError';
+    const errorMessage=lastError?.message||String(lastError||'بدون جزئیات');
+    status.textContent='● خطای اتصال: '+errorName+' — '+errorMessage+' | اینترنت: '+(navigator.onLine?'متصل':'قطع');
     status.style.color='#ffe1a8';
     console.error('Server connection failed:',lastError);
   })().finally(()=>{
@@ -236,6 +238,7 @@ $('today').textContent=new Date().toLocaleDateString('fa-IR');updateHome();rende
 
 // --- v5.1 role separation and manager-published learning library ---
 let currentUser=null;
+let guestMode=localStorage.getItem('df_guest')==='1';
 function applyRoleUI(){
   const isAdmin=!!(currentUser&&currentUser.role==='admin');
   $('adminPanel').hidden=!isAdmin;
@@ -247,9 +250,31 @@ function applyRoleUI(){
   if(isAdmin) loadAdminContent();
 }
 async function refreshSession(){
-  if(!token){currentUser=null;role='user';applyRoleUI();return;}
-  try{const r=await api('/api/auth/me',null,'GET');currentUser=r.data;role=r.data.role;localStorage.setItem('df_role',role);applyRoleUI();}
-  catch(e){token='';currentUser=null;role='user';localStorage.removeItem('df_token');localStorage.removeItem('df_role');applyRoleUI();}
+  if(!token){
+    currentUser=null;
+    role='user';
+    applyRoleUI();
+    show(guestMode?'home':'account');
+    return;
+  }
+  try{
+    const r=await api('/api/auth/me',null,'GET');
+    currentUser=r.data;
+    role=r.data.role;
+    guestMode=false;
+    localStorage.removeItem('df_guest');
+    localStorage.setItem('df_role',role);
+    applyRoleUI();
+    show('home');
+  }catch(e){
+    token='';
+    currentUser=null;
+    role='user';
+    localStorage.removeItem('df_token');
+    localStorage.removeItem('df_role');
+    applyRoleUI();
+    show(guestMode?'home':'account');
+  }
 }
 async function verifyOtp(){
   try{const b={channel,code:$('otpCode').value.trim(),name:$('authName').value.trim()};if(channel==='email')b.email=$('authEmail').value.trim();else b.phone=$('authPhone').value.trim();const r=await api('/api/auth/verify-otp',b);token=r.data.token;localStorage.setItem('df_token',token);await refreshSession();$('authMsg').textContent='ورود موفق؛ خوش آمدید '+r.data.name;await loadState();toast('ورود موفق');}
@@ -259,7 +284,31 @@ async function adminLogin(){
   try{const r=await api('/api/auth/login',{email:$('adminEmail').value.trim(),password:$('adminPassword').value});token=r.data.token;localStorage.setItem('df_token',token);await refreshSession();if(!currentUser||currentUser.role!=='admin')throw Error('این حساب دسترسی مدیر ندارد.');show('library');loadAdminContent();toast('ورود مدیر موفق بود.');}
   catch(e){token='';localStorage.removeItem('df_token');currentUser=null;applyRoleUI();toast(e.message)}
 }
-function logout(){token='';currentUser=null;role='user';localStorage.removeItem('df_token');localStorage.removeItem('df_role');currentUser=null;applyRoleUI();$('authMsg').textContent='از حساب خارج شدید.';applyRoleUI();toast('خروج انجام شد.');}
+function enterGuestMode(){
+  token='';
+  currentUser=null;
+  role='user';
+  guestMode=true;
+  localStorage.removeItem('df_token');
+  localStorage.removeItem('df_role');
+  localStorage.setItem('df_guest','1');
+  applyRoleUI();
+  show('home');
+  toast('ورود مهمان فعال شد؛ فقط دو بازی در دسترس است.');
+}
+function logout(){
+  token='';
+  currentUser=null;
+  role='user';
+  guestMode=false;
+  localStorage.removeItem('df_token');
+  localStorage.removeItem('df_role');
+  localStorage.removeItem('df_guest');
+  applyRoleUI();
+  $('authMsg').textContent='از حساب خارج شدید.';
+  show('account');
+  toast('خروج انجام شد.');
+}
 async function createTextContent(){
   if(!currentUser||currentUser.role!=='admin')return toast('فقط مدیر اجازه انتشار محتوا دارد.');
   try{const r=await api('/api/admin/content/text',{title:$('textTitle').value,description:$('textDescription').value,body_text:$('textBody').value,category:$('textCategory').value,published:false});$('textTitle').value='';$('textDescription').value='';$('textBody').value='';toast('درس به‌صورت پیش‌نویس ذخیره شد؛ برای کاربران منتشرش کنید.');loadAdminContent();}
@@ -542,7 +591,7 @@ async function requestOtp(){try{const email=$('authEmail').value.trim();if(!emai
 async function verifyOtp(){try{const email=$('authEmail').value.trim(),code=$('otpCode').value.trim(),username=$('newUsername').value.trim(),password=$('newPassword').value;if(username.length<3||password.length<8)return toast('نام کاربری حداقل ۳ و رمز عبور حداقل ۸ نویسه باشد.');const r=await api('/api/auth/verify-otp',{channel:'email',email,code,name:$('authName').value.trim()});token=r.data.token;localStorage.setItem('df_token',token);const saved=await api('/api/auth/set-password',{username,password});token=saved.data.token||token;localStorage.setItem('df_token',token);await refreshSession();await loadState();$('authMsg').textContent='ثبت‌نام و ورود با موفقیت انجام شد.';toast('حساب شما ایجاد شد.');}catch(e){$('authMsg').textContent=e.message;toast(e.message)}}
 function renderGame(){let x=g(),p=boardPositions();$('board').style.gridTemplateColumns='repeat(11,minmax(0,1fr))';$('board').innerHTML=Array.from({length:121},()=>'<div></div>').join('');names.forEach((n,i)=>{const [r,c]=p[i],idx=r*11+c;let owner=x.owned[i],cls=(x.pos===i?' me':'')+(x.botPos===i?' bot':'');let price=prices[i];$('board').children[idx].outerHTML=`<div class="square${cls}" style="grid-row:${r+1};grid-column:${c+1}"><div class="color" style="background:${colors[i]||'#cbd5e1'}"></div><span>${esc(n)}</span><b>${owner==='me'?'👤':owner==='bot'?'🤖':price?fa(price):''}</b></div>`});$('playerCash').textContent=fa(x.cash);$('botCash').textContent=fa(x.bot);$('turnLabel').textContent=x.turn==='me'?'شما':'رقیب';$('gameMessage').textContent=x.message;$('rollBtn').disabled=x.over||x.turn!=='me';let actions='';if(x.turn==='me'&&x.pendingBuy!=null&&!x.owned[x.pendingBuy]){const i=Number(x.pendingBuy);actions=`<button onclick="buyProperty(${i})">خرید ملک (${fa(prices[i])} تومان)</button><button onclick="passProperty()">رد خرید</button>`;}else if(x.owned[x.pos]==='me'&&prices[x.pos])actions='<button onclick="buildHouse()">ساخت خانه</button><button onclick="mortgage()">رهن ملک</button>';$('gameActions').innerHTML=actions;const list=Object.keys(x.owned).filter(k=>x.owned[k]==='me').map(k=>`<span class="entry">${esc(names[k])} — ${fa(prices[k])} تومان</span>`).join('');$('owned').innerHTML=list||'هنوز ملکی ندارید.';saveGameOnly();if(window.renderMonopoly3D)window.renderMonopoly3D(x,p,names,prices,colors)}
 // Startup: restore the challenge state and retain the previous local records.
-(function initV54(){data.abundanceGame=data.abundanceGame||store.get().abundanceGame||null;data.dailyCurrency=data.dailyCurrency||store.get().dailyCurrency||'IRT';if($('dailyCurrency'))$('dailyCurrency').value=data.dailyCurrency;setAuthMode('register');if(getAb()&&getAb().status==='active')checkAbundanceDay();renderAbundance();if(token){refreshSession().then(loadState)}})();
+(function initV54(){data.abundanceGame=data.abundanceGame||store.get().abundanceGame||null;data.dailyCurrency=data.dailyCurrency||store.get().dailyCurrency||'IRT';if($('dailyCurrency'))$('dailyCurrency').value=data.dailyCurrency;setAuthMode('register');if(getAb()&&getAb().status==='active')checkAbundanceDay();renderAbundance();if(token){refreshSession().then(()=>{if(currentUser)loadState()})}else{applyRoleUI();show(guestMode?'home':'account')}})();
 
 function applyRoleUI(){const isAdmin=!!(currentUser&&currentUser.role==='admin');$('adminPanel').hidden=!isAdmin;$('adminLoginCard').hidden=isAdmin;$('userSessionInfo').textContent=currentUser?('وضعیت ورود: '+(currentUser.display_name||currentUser.username||currentUser.email)+' · '+(isAdmin?'مدیر':'کاربر')):'وضعیت ورود: مهمان';if(currentUser){$('registerFields').hidden=true;$('loginFields').hidden=true;}else{setAuthMode(window.authMode||'register');}if(token)loadPublishedContent();if(isAdmin)loadAdminContent();}
 function updateHome(){const completed=Object.keys(data.days).filter(k=>data.days[k]).length;const en=localStorage.getItem('df_lang')==='en';$('balance').textContent=fa(balance())+(en?' Toman':' تومان');$('dayLabel').textContent=en?`Day ${fa(Math.min(completed+1,data.period))} of ${fa(data.period)}`:'روز '+fa(Math.min(completed+1,data.period))+' از '+fa(data.period);$('today').textContent=new Date().toLocaleDateString(en?'en-IE':'fa-IR');const amountLabel=$('dailyAmountLabel');if(amountLabel)amountLabel.textContent=data.dailyAmount>0?(en?'Daily practice amount: ':'مبلغ پایه روزانه: ')+moneyText(data.dailyAmount,data.dailyCurrency||'IRT'):(en?'Daily amount not set':'مبلغ روزانه تنظیم نشده است');const amountInput=$('dailyAmountInput');if(amountInput&&document.activeElement!==amountInput)amountInput.value=data.dailyAmount||'';if($('dailyCurrency'))$('dailyCurrency').value=data.dailyCurrency||'IRT';}
@@ -690,27 +739,56 @@ async function completePasswordReset() {
     toast(e.message);
   }
 }
-function applyRoleUI() {
-  const isAdmin = !!(currentUser && currentUser.role === 'admin');
-  $('adminPanel').hidden = !isAdmin;
-  const contentPanel = $('adminContentPanel');
-  if (contentPanel) contentPanel.hidden = !isAdmin;
-  $('adminLoginCard').hidden = isAdmin;
-  $('sessionInfo').textContent = currentUser
-    ? 'واردشده: ' + (currentUser.display_name || currentUser.email || 'کاربر') + ' | نقش: ' + (isAdmin ? 'مدیر' : 'کاربر')
-    : 'وضعیت ورود: مهمان';
-  $('userSessionInfo').textContent = currentUser
-    ? 'وضعیت ورود: ' + (currentUser.display_name || currentUser.username || currentUser.email || currentUser.phone || 'کاربر') + ' · ' + (isAdmin ? 'مدیر' : 'کاربر')
-    : 'وضعیت ورود: مهمان';
-  if (currentUser) {
-    $('registerFields').hidden = true;
-    $('loginFields').hidden = true;
-    $('forgotFields').hidden = true;
-  } else {
-    setAuthMode(window.authMode || 'register');
+function applyRoleUI(){
+  const isAdmin=!!(currentUser&&currentUser.role==='admin');
+  const isGuest=!!(guestMode&&!currentUser);
+
+  const adminPanel=$('adminPanel');
+  const contentPanel=$('adminContentPanel');
+  if(adminPanel)adminPanel.hidden=!isAdmin;
+  if(contentPanel)contentPanel.hidden=!isAdmin;
+
+  const sessionText=currentUser
+    ? 'واردشده: '+(currentUser.display_name||currentUser.username||currentUser.email||'کاربر')+' | نقش: '+(isAdmin?'مدیر':'کاربر')
+    : isGuest?'وضعیت ورود: مهمان':'وضعیت ورود: وارد نشده';
+
+  if($('sessionInfo'))$('sessionInfo').textContent=sessionText;
+  if($('userSessionInfo'))$('userSessionInfo').textContent=sessionText;
+
+  if(currentUser){
+    if($('registerFields'))$('registerFields').hidden=true;
+    if($('loginFields'))$('loginFields').hidden=true;
+    if($('forgotFields'))$('forgotFields').hidden=true;
+  }else{
+    setAuthMode(window.authMode||'register');
   }
-  if (token) loadPublishedContent();
-  if (isAdmin) {
+
+  document.querySelectorAll('#home .tiles .menu-tile').forEach(tile=>{
+    const action=tile.getAttribute('onclick')||'';
+    const allowed=action.includes("show('abundance')")||action.includes("show('monopoly')");
+    tile.hidden=isGuest&&!allowed;
+    tile.style.display=isGuest&&!allowed?'none':'';
+  });
+
+  const wallet=document.querySelector('#home .walletbox');
+  const quote=document.querySelector('#home .quote');
+  if(wallet)wallet.hidden=isGuest;
+  if(quote)quote.hidden=isGuest;
+
+  document.querySelectorAll('nav button').forEach(button=>{
+    const action=button.getAttribute('onclick')||'';
+    const allowed=action.includes("show('home')")||
+      action.includes("show('monopoly')")||
+      action.includes("show('account')");
+    button.hidden=isGuest&&!allowed;
+    button.style.display=isGuest&&!allowed?'none':'';
+  });
+
+  const logoutButton=document.querySelector('#account button[onclick="logout()"]');
+  if(logoutButton)logoutButton.hidden=!currentUser;
+
+  if(token)loadPublishedContent();
+  if(isAdmin){
     loadAdminContent();
     loadUsers();
   }
@@ -832,25 +910,44 @@ function startAbundanceGame() {
   toast('بازی فراوانی و روزشمار ' + fa(days) + ' روزه آغاز شد.');
 }
 
-function show(id) {
-  if (id !== 'abundance' && getAb() && getAb().status === 'active') checkAbundanceDay();
-  document.querySelectorAll('.page').forEach(page => page.classList.remove('active'));
-  const target = $(id);
-  if (!target) return;
-  target.classList.add('active');
-  window.scrollTo(0, 0);
-  if (id === 'wallet') renderTransactions();
-  if (id === 'progress') renderProgress();
-  if (id === 'rewards') renderRewards();
-  if (id === 'monopoly') renderGame();
-  if (id === 'settings') initGameSoundSettings();
-  if (id === 'abundance') renderAbundance();
-  if (id === 'mind') renderGratitude21();
+function show(id){
+  const target=$(id);
+  if(!target)return;
 
-  if (id === 'library') {
-    if (token) loadPublishedContent();
-    if (currentUser && currentUser.role === 'admin') loadAdminContent();
+  const isGuest=!!(guestMode&&!currentUser);
+
+  if(isGuest&&!['home','abundance','monopoly','account'].includes(id)){
+    toast('این بخش برای کاربران ثبت‌نام‌شده است؛ ابتدا وارد حساب شوید.');
+    return;
   }
+
+  if(!currentUser&&!isGuest&&id!=='account'){
+    toast('ابتدا وارد شوید یا به‌عنوان مهمان ادامه دهید.');
+    document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+    $('account').classList.add('active');
+    window.scrollTo(0,0);
+    return;
+  }
+
+  if(id!=='abundance'&&getAb()&&getAb().status==='active')checkAbundanceDay();
+
+  document.querySelectorAll('.page').forEach(page=>page.classList.remove('active'));
+  target.classList.add('active');
+  window.scrollTo(0,0);
+
+  if(id==='wallet')renderTransactions();
+  if(id==='progress')renderProgress();
+  if(id==='rewards')renderRewards();
+  if(id==='monopoly')renderGame();
+  if(id==='settings')initGameSoundSettings();
+  if(id==='abundance')renderAbundance();
+  if(id==='mind')renderGratitude21();
+
+  if(id==='library'){
+    if(token)loadPublishedContent();
+    if(currentUser&&currentUser.role==='admin')loadAdminContent();
+  }
+
   updateHome();
   renderProgress();
 }
@@ -1576,3 +1673,356 @@ async function sendWebSearchChat() {
     button.textContent = 'ارسال پرسش';
   }
 }
+
+
+
+/* ================= DF_AUTH_TIMER_PATCH_V1 ================= */
+
+const dfOtpIntervals = {};
+
+const dfOtpConfig = {
+  register: {
+    key: 'df_otp_register_until',
+    timer: 'otpTimer',
+    send: 'requestOtpBtn',
+    resend: 'resendOtpBtn'
+  },
+  login: {
+    key: 'df_otp_login_until',
+    timer: 'loginOtpTimer',
+    send: 'requestLoginOtpBtn',
+    resend: 'resendLoginOtpBtn'
+  },
+  reset: {
+    key: 'df_otp_reset_until',
+    timer: 'resetOtpTimer',
+    send: 'requestResetOtpBtn',
+    resend: 'resendResetOtpBtn'
+  }
+};
+
+function dfUpdateOtpTimer(kind) {
+  const cfg = dfOtpConfig[kind];
+  if (!cfg) return;
+
+  const timer = $(cfg.timer);
+  const send = $(cfg.send);
+  const resend = $(cfg.resend);
+  const deadline = Number(localStorage.getItem(cfg.key) || 0);
+  const remaining = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+
+  if (remaining > 0) {
+    if (timer) timer.textContent =
+      'زمان باقی‌مانده اعتبار کد: ' +
+      String(Math.floor(remaining / 60)).padStart(2, '0') + ':' +
+      String(remaining % 60).padStart(2, '0');
+
+    if (send) send.disabled = true;
+    if (resend) {
+      resend.hidden = true;
+      resend.disabled = true;
+    }
+    return true;
+  }
+
+  if (timer && deadline) {
+    timer.textContent = 'مهلت کد پایان یافت؛ اکنون می‌توانید کد جدید درخواست کنید.';
+  } else if (timer) {
+    timer.textContent = '';
+  }
+
+  if (send) send.disabled = false;
+  if (resend) {
+    resend.hidden = !deadline;
+    resend.disabled = false;
+  }
+
+  if (dfOtpIntervals[kind]) {
+    clearInterval(dfOtpIntervals[kind]);
+    delete dfOtpIntervals[kind];
+  }
+
+  return false;
+}
+
+function dfStartOtpTimer(kind, seconds) {
+  const cfg = dfOtpConfig[kind];
+  if (!cfg) return;
+
+  const duration = Math.max(1, Number(seconds) || 180);
+  localStorage.setItem(cfg.key, String(Date.now() + duration * 1000));
+
+  if (dfOtpIntervals[kind]) clearInterval(dfOtpIntervals[kind]);
+
+  dfUpdateOtpTimer(kind);
+  dfOtpIntervals[kind] = setInterval(
+    () => dfUpdateOtpTimer(kind), 1000
+  );
+}
+
+function dfClearOtpTimer(kind) {
+  const cfg = dfOtpConfig[kind];
+  if (!cfg) return;
+
+  localStorage.removeItem(cfg.key);
+  if (dfOtpIntervals[kind]) clearInterval(dfOtpIntervals[kind]);
+  delete dfOtpIntervals[kind];
+
+  const timer = $(cfg.timer);
+  const send = $(cfg.send);
+  const resend = $(cfg.resend);
+
+  if (timer) timer.textContent = '';
+  if (send) send.disabled = false;
+  if (resend) {
+    resend.hidden = true;
+    resend.disabled = true;
+  }
+}
+
+function dfRestoreOtpTimers() {
+  Object.keys(dfOtpConfig).forEach(kind => {
+    const cfg = dfOtpConfig[kind];
+    const deadline = Number(localStorage.getItem(cfg.key) || 0);
+    if (deadline > Date.now()) {
+      if (dfOtpIntervals[kind]) clearInterval(dfOtpIntervals[kind]);
+      dfOtpIntervals[kind] = setInterval(
+        () => dfUpdateOtpTimer(kind), 1000
+      );
+      dfUpdateOtpTimer(kind);
+    } else if (deadline) {
+      dfUpdateOtpTimer(kind);
+    }
+  });
+}
+
+function acceptAuthSession(userData) {
+  if (!userData || !userData.token || !userData.role) {
+    throw Error('پاسخ ورود سرور کامل نیست؛ لطفاً دوباره تلاش کنید.');
+  }
+
+  token = userData.token;
+  currentUser = {
+    id: userData.id,
+    name: userData.name || userData.display_name || '',
+    display_name: userData.display_name || userData.name || '',
+    role: userData.role,
+    email: userData.email || '',
+    phone: userData.phone || '',
+    username: userData.username || ''
+  };
+
+  role = userData.role;
+  guestMode = false;
+
+  localStorage.setItem('df_token', token);
+  localStorage.setItem('df_role', role);
+  localStorage.removeItem('df_guest');
+
+  applyRoleUI();
+  show('home');
+}
+
+async function requestOtp() {
+  try {
+    const body = { channel, mode: 'register', name: $('authName').value.trim() };
+
+    if (channel === 'email') {
+      body.email = $('authEmail').value.trim();
+      if (!body.email) throw Error('ایمیل را وارد کنید.');
+    } else {
+      body.phone = $('authPhone').value.trim();
+      if (!/^\+[1-9]\d{7,14}$/.test(body.phone))
+        throw Error('شماره را با پیش‌شماره کشور وارد کنید؛ مانند +98912...');
+    }
+
+    const result = await api('/api/auth/request-otp', body);
+    dfStartOtpTimer('register', result.expiresIn || 180);
+    $('authMsg').textContent = result.message || 'کد ارسال شد.';
+    toast('کد تأیید ارسال شد.');
+  } catch (e) {
+    if (e.expiresIn > 0) dfStartOtpTimer('register', e.expiresIn);
+    $('authMsg').textContent = e.message;
+    toast(e.message);
+  }
+}
+
+async function verifyOtp() {
+  try {
+    const body = {
+      channel,
+      code: $('otpCode').value.trim(),
+      name: $('authName').value.trim()
+    };
+
+    if (channel === 'email') body.email = $('authEmail').value.trim();
+    else body.phone = $('authPhone').value.trim();
+
+    const username = $('newUsername').value.trim();
+    const password = $('newPassword').value;
+
+    if (!/^[a-z0-9_.]{3,32}$/i.test(username))
+      throw Error('نام کاربری باید ۳ تا ۳۲ نویسه انگلیسی، عدد، نقطه یا زیرخط باشد.');
+
+    if (password.length < 8 || password.length > 128)
+      throw Error('رمز عبور باید بین ۸ تا ۱۲۸ نویسه باشد.');
+
+    const verified = await api('/api/auth/verify-otp', body);
+    token = verified.data.token;
+    localStorage.setItem('df_token', token);
+
+    const completed = await api('/api/auth/set-password', { username, password });
+
+    acceptAuthSession(completed.data);
+    dfClearOtpTimer('register');
+    await loadState();
+
+    $('authMsg').textContent = 'ثبت‌نام و ورود با موفقیت انجام شد.';
+    toast('حساب شما ایجاد شد.');
+  } catch (e) {
+    $('authMsg').textContent = e.message;
+    toast(e.message);
+  }
+}
+
+async function passwordLogin() {
+  try {
+    const result = await api('/api/auth/login', {
+      username: $('loginUsername').value.trim(),
+      password: $('loginPassword').value
+    });
+
+    acceptAuthSession(result.data);
+    await loadState();
+
+    $('authMsg').textContent = 'ورود موفق؛ سوابق حساب بارگذاری شد.';
+    toast('خوش آمدید.');
+  } catch (e) {
+    $('authMsg').textContent = e.message;
+    toast(e.message);
+  }
+}
+
+async function requestLoginOtp() {
+  try {
+    const body = { channel: loginOtpChannel, mode: 'login' };
+
+    if (loginOtpChannel === 'email') {
+      body.email = $('loginOtpEmail').value.trim();
+      if (!body.email) throw Error('ایمیل حساب را وارد کنید.');
+    } else {
+      body.phone = $('loginOtpPhone').value.trim();
+      if (!/^\+[1-9]\d{7,14}$/.test(body.phone))
+        throw Error('شماره را با پیش‌شماره کشور وارد کنید.');
+    }
+
+    const result = await api('/api/auth/request-otp', body);
+    dfStartOtpTimer('login', result.expiresIn || 180);
+    $('authMsg').textContent = result.message || 'کد ورود ارسال شد.';
+    toast('کد ورود ارسال شد.');
+  } catch (e) {
+    if (e.expiresIn > 0) dfStartOtpTimer('login', e.expiresIn);
+    $('authMsg').textContent = e.message;
+    toast(e.message);
+  }
+}
+
+async function verifyLoginOtp() {
+  try {
+    const body = {
+      channel: loginOtpChannel,
+      mode: 'login',
+      code: $('loginOtpCode').value.trim()
+    };
+
+    if (loginOtpChannel === 'email')
+      body.email = $('loginOtpEmail').value.trim();
+    else
+      body.phone = $('loginOtpPhone').value.trim();
+
+    const result = await api('/api/auth/verify-otp', body);
+
+    acceptAuthSession(result.data);
+    dfClearOtpTimer('login');
+    $('loginOtpCode').value = '';
+
+    await loadState();
+
+    $('authMsg').textContent = 'ورود با کد یک‌بارمصرف موفق بود.';
+    toast('ورود موفق.');
+  } catch (e) {
+    $('authMsg').textContent = e.message;
+    toast(e.message);
+  }
+}
+
+async function requestPasswordReset() {
+  try {
+    const body = { channel: resetChannel };
+
+    if (resetChannel === 'email') {
+      body.email = $('resetEmail').value.trim();
+      if (!body.email) throw Error('ایمیل ثبت‌شده را وارد کنید.');
+    } else {
+      body.phone = $('resetPhone').value.trim();
+      if (!/^\+[1-9]\d{7,14}$/.test(body.phone))
+        throw Error('شماره را با پیش‌شماره کشور وارد کنید.');
+    }
+
+    const result = await api('/api/auth/request-password-reset', body);
+    dfStartOtpTimer('reset', result.expiresIn || 180);
+
+    $('authMsg').textContent =
+      result.message || 'در صورت وجود حساب، کد بازیابی ارسال می‌شود.';
+    toast('درخواست بازیابی ثبت شد.');
+  } catch (e) {
+    if (e.expiresIn > 0) dfStartOtpTimer('reset', e.expiresIn);
+    $('authMsg').textContent = e.message;
+    toast(e.message);
+  }
+}
+
+async function completePasswordReset() {
+  try {
+    const body = {
+      channel: resetChannel,
+      code: $('resetCode').value.trim()
+    };
+
+    if (resetChannel === 'email')
+      body.email = $('resetEmail').value.trim();
+    else
+      body.phone = $('resetPhone').value.trim();
+
+    const verified = await api('/api/auth/verify-password-reset-otp', body);
+    passwordResetToken = verified.data.resetToken;
+
+    const password = $('resetPassword').value;
+    if (password.length < 8 || password.length > 128)
+      throw Error('رمز جدید باید بین ۸ تا ۱۲۸ نویسه باشد.');
+
+    const result = await api('/api/auth/reset-password', {
+      resetToken: passwordResetToken,
+      password
+    });
+
+    passwordResetToken = '';
+    acceptAuthSession(result.data);
+    dfClearOtpTimer('reset');
+
+    await loadState();
+
+    $('authMsg').textContent = 'رمز عبور با موفقیت تغییر کرد و وارد حساب شدید.';
+    $('resetCode').value = '';
+    $('resetPassword').value = '';
+    setAuthMode('login');
+    toast('رمز عبور تغییر کرد.');
+  } catch (e) {
+    $('authMsg').textContent = e.message;
+    toast(e.message);
+  }
+}
+
+dfRestoreOtpTimers();
+
+/* =============== END DF_AUTH_TIMER_PATCH_V1 =============== */
