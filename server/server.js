@@ -1049,22 +1049,23 @@ app.post('/api/ai/chat', requireAuth, aiLimiter, async (req, res) => {
       });
     }
 
-    if (!process.env.OPENAI_API_KEY) {
+    if (!process.env.GROQ_API_KEY) {
       return res.status(503).json({
-        error: 'سرویس هوش مصنوعی هنوز در سرور پیکربندی نشده است.'
+        error: 'کلید سرویس هوش مصنوعی در سرور تنظیم نشده است.'
       });
     }
 
     const upstream = await fetch(
-      'https://api.openai.com/v1/chat/completions',
+      'https://api.groq.com/openai/v1/chat/completions',
       {
         method: 'POST',
         headers: {
-          'Authorization': `Bearer ${process.env.OPENAI_API_KEY}`,
+          'Authorization': `Bearer ${process.env.GROQ_API_KEY}`,
           'Content-Type': 'application/json'
         },
+        signal: AbortSignal.timeout(90000),
         body: JSON.stringify({
-          model: process.env.OPENAI_MODEL || 'gpt-4.1-mini',
+          model: process.env.GROQ_MODEL || 'openai/gpt-oss-20b',
           messages: [
             {
               role: 'system',
@@ -1171,9 +1172,9 @@ app.post('/api/ai/web/chat', requireAuth, aiLimiter, async (req, res) => {
       return res.status(400).json({ error: 'شناسه گفت‌وگو معتبر نیست.' });
     }
 
-    if (!process.env.OPENAI_API_KEY) {
+    if (!process.env.GROQ_API_KEY) {
       return res.status(503).json({
-        error: 'سرویس هوش مصنوعی هنوز در سرور پیکربندی نشده است.'
+        error: 'کلید سرویس هوش مصنوعی در سرور تنظیم نشده است.'
       });
     }
 
@@ -1211,83 +1212,58 @@ app.post('/api/ai/web/chat', requireAuth, aiLimiter, async (req, res) => {
       { role: 'user', content: message }
     ];
 
-    const upstream = await fetch('https://api.openai.com/v1/responses', {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${process.env.OPENAI_API_KEY}`,
-        'Content-Type': 'application/json'
-      },
-      signal: AbortSignal.timeout(90000),
-      body: JSON.stringify({
-        model: process.env.OPENAI_SEARCH_MODEL || process.env.OPENAI_MODEL || 'gpt-4.1-mini',
-        instructions: [
-          'تو دستیار فارسی‌زبان برنامه دنیای فراوانی هستی.',
-          'به فارسی روان، دقیق، محترمانه و کاربردی پاسخ بده.',
-          'در صورت نیاز برای اطلاعات روز و موضوعات تخصصی از ابزار web_search استفاده کن.',
-          'درباره بازی فراوانی، بازی مونوپولی، برنامه‌ریزی هدف‌ها و مسیرهای موفقیت راهنمایی کن.',
-          'اطلاعات مستند را از باورها، تجربه‌های شخصی و ادعاهای اثبات‌نشده جدا کن.',
-          'قانون جذب را به‌عنوان یک باور یا روش انگیزشی معرفی کن، نه یک قانون علمی اثبات‌شده.',
-          'موفقیت مالی یا جذب خواسته‌ها را تضمین نکن و ریسک تصمیم‌های مالی را توضیح بده.',
-          'هرگز منبع، آمار یا لینک ساختگی ارائه نکن.',
-          'اگر از وب استفاده کردی، منابع واقعی را در ارجاعات پاسخ حفظ کن.'
-        ].join(' '),
-        tools: [{ type: 'web_search' }],
-        tool_choice: 'auto',
-        include: ['web_search_call.action.sources'],
-        input,
-        max_output_tokens: 1800
-      })
-    });
+    const upstream = await fetch(
+      'https://api.groq.com/openai/v1/chat/completions',
+      {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${process.env.GROQ_API_KEY}`,
+          'Content-Type': 'application/json'
+        },
+        signal: AbortSignal.timeout(90000),
+        body: JSON.stringify({
+          model: process.env.GROQ_MODEL || 'openai/gpt-oss-20b',
+          messages: [
+            {
+              role: 'system',
+              content: [
+                'تو دستیار فارسی‌زبان برنامه دنیای فراوانی هستی.',
+                'به فارسی روان، دقیق، محترمانه و کاربردی پاسخ بده.',
+                'درباره بازی فراوانی، بازی مونوپولی، برنامه‌ریزی هدف‌ها و مسیرهای موفقیت راهنمایی کن.',
+                'اطلاعات مستند را از باورها، تجربه‌های شخصی و ادعاهای اثبات‌نشده جدا کن.',
+                'قانون جذب را یک باور یا روش انگیزشی معرفی کن، نه قانون علمی اثبات‌شده.',
+                'موفقیت مالی یا جذب خواسته‌ها را تضمین نکن و ریسک تصمیم‌های مالی را توضیح بده.',
+                'هرگز منبع، آمار یا لینک ساختگی ارائه نکن.',
+                'اگر از اطلاعات روز مطمئن نیستی، محدودیت دانسته‌هایت را بیان کن.'
+              ].join(' ')
+            },
+            ...input
+          ],
+          max_completion_tokens: 1800,
+          stream: false
+        })
+      }
+    );
 
     const result = await upstream.json();
 
     if (!upstream.ok) {
       console.error(
-        'OpenAI Responses API error:',
+        'Groq Chat Completions API error:',
         upstream.status,
         JSON.stringify(result).slice(0, 1200)
       );
       return res.status(502).json({
-        error: 'سرویس هوش مصنوعی یا ابزار جست‌وجوی وب در دسترس نیست. تنظیم مدل و دسترسی API باید بررسی شود.'
+        error: 'سرویس هوش مصنوعی موقتاً پاسخ‌گو نیست. تنظیم کلید، مدل و سهمیه Groq باید بررسی شود.'
       });
     }
 
-    let answer = String(result.output_text || '').trim();
+    let answer = String(
+      result.choices?.[0]?.message?.content || ''
+    ).trim();
+
+    // Groq chat endpoint در این نسخه جست‌وجوی وب OpenAI را اجرا نمی‌کند.
     const sources = [];
-    const seenSources = new Set();
-
-    function addSource(url, title) {
-      if (!url || typeof url !== 'string') return;
-      if (!/^https?:\/\//i.test(url)) return;
-      if (seenSources.has(url)) return;
-      seenSources.add(url);
-      sources.push({
-        url,
-        title: String(title || url).slice(0, 300)
-      });
-    }
-
-    for (const item of (result.output || [])) {
-      if (item.type === 'message') {
-        for (const part of (item.content || [])) {
-          if (part.type === 'output_text') {
-            if (!answer && part.text) answer = part.text.trim();
-
-            for (const annotation of (part.annotations || [])) {
-              if (annotation.type === 'url_citation') {
-                addSource(annotation.url, annotation.title);
-              }
-            }
-          }
-        }
-      }
-
-      if (item.type === 'web_search_call') {
-        for (const source of (item.action?.sources || [])) {
-          addSource(source.url, source.title);
-        }
-      }
-    }
 
     if (!answer) {
       return res.status(502).json({
