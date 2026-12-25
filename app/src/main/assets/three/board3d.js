@@ -3,6 +3,8 @@
 
 let scene,camera,renderer,stage,canvas,player,bot;
 let tiles=[],buildings=[],angle=.72,drag=null,started=false;
+let boardResizeObserver=null;
+let boardResizeHandler=null;
 let cameraMode='smart',cameraZoom=1,activeToken='player';
 let lastPlayerPos=null,lastBotPos=null,cameraLook=null;
 let cameraFocus=null,cameraFocusActive=false;
@@ -574,7 +576,9 @@ if(!scene)return;
 
  function place(token,index,offset){
   const p=positions[index]||[10,10];
-  token.position.set((p[1]-5)*.95+offset,.39,(p[0]-5)*.95);
+  token.userData.targetPosition=new THREE.Vector3(
+    (p[1]-5)*.95+offset,.39,(p[0]-5)*.95
+  );
  }
  place(player,game.pos||0,-.18);
  place(bot,game.botPos||0,.18);
@@ -584,6 +588,15 @@ if(!scene)return;
 function init(){
  stage=document.querySelector('.board-stage');
  if(!stage||!window.THREE)return false;
+
+ if(boardResizeObserver){
+  boardResizeObserver.disconnect();
+  boardResizeObserver=null;
+ }
+ if(boardResizeHandler){
+  window.removeEventListener('resize',boardResizeHandler);
+  boardResizeHandler=null;
+ }
 
  stage.style.position='relative';
  stage.style.height='490px';
@@ -611,7 +624,10 @@ camera.lookAt(0,0,0);
   renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false});
  }catch(e){
   console.warn('WebGL unavailable',e);
-  canvas.remove();
+  if(canvas)canvas.remove();
+  canvas=null;
+  renderer=null;
+  started=false;
   return false;
  }
 
@@ -643,6 +659,8 @@ key.shadow.radius=4;
  fill.position.set(8,7,-8);
  scene.add(fill);
 
+ tiles=[];
+ buildings=[];
  buildBoard();
 
  scene.traverse(o=>{
@@ -659,8 +677,18 @@ key.shadow.radius=4;
   camera.updateProjectionMatrix();
   renderer.setSize(w,h,false);
  };
- if(window.ResizeObserver)new ResizeObserver(resize).observe(stage);
- else window.addEventListener('resize',resize);
+ if(boardResizeObserver)boardResizeObserver.disconnect();
+ if(boardResizeHandler){
+  window.removeEventListener('resize',boardResizeHandler);
+  boardResizeHandler=null;
+ }
+ if(window.ResizeObserver){
+  boardResizeObserver=new ResizeObserver(resize);
+  boardResizeObserver.observe(stage);
+ }else{
+  boardResizeHandler=resize;
+  window.addEventListener('resize',boardResizeHandler);
+ }
  resize();
 
  canvas.addEventListener('pointerdown',e=>{
@@ -709,13 +737,59 @@ cameraZoom=Math.max(.65,Math.min(2,cameraZoom+(e.deltaY<0?.12:-.12)));
  const targetLook=new THREE.Vector3();
 
  let lastRenderTime=0;
+ let animationFrameId=0;
+ let renderFailed=false;
+
+ const recoverTo2D=(error)=>{
+  if(renderFailed)return;
+  renderFailed=true;
+  console.error('Monopoly 3D recovery:',error);
+  if(animationFrameId)cancelAnimationFrame(animationFrameId);
+  started=false;
+  if(boardResizeObserver){
+   boardResizeObserver.disconnect();
+   boardResizeObserver=null;
+  }
+  if(boardResizeHandler){
+   window.removeEventListener('resize',boardResizeHandler);
+   boardResizeHandler=null;
+  }
+  if(canvas)canvas.style.display='none';
+  stage.classList.remove('monopoly-3d-active');
+  if(oldBoard)oldBoard.style.display='';
+  try{if(renderer)renderer.dispose();}catch(disposeError){}
+  renderer=null;
+ };
+
+ canvas.addEventListener('webglcontextlost',e=>{
+  e.preventDefault();
+  recoverTo2D('WebGL context lost');
+ });
+
+ canvas.addEventListener('webglcontextrestored',()=>{
+  setTimeout(()=>{
+   if(!started&&lastGame){
+    window.renderMonopoly3D(
+     lastGame,lastPositions,lastNames,lastPrices,lastColors
+    );
+   }
+  },500);
+ });
+
  const animate=()=>{
-  requestAnimationFrame(animate);
+  if(renderFailed)return;
+  animationFrameId=requestAnimationFrame(animate);
   if(!renderer||!scene)return;
   const now=performance.now();
   if(now-lastRenderTime<33)return;
   lastRenderTime=now;
-  let tx=0,tz=0,ty=.1,radius=19,height=13,zoom=cameraZoom;
+  if(player&&player.userData.targetPosition){
+  player.position.lerp(player.userData.targetPosition,.22);
+ }
+ if(bot&&bot.userData.targetPosition){
+  bot.position.lerp(bot.userData.targetPosition,.22);
+ }
+ let tx=0,tz=0,ty=.1,radius=19,height=13,zoom=cameraZoom;
 if(cameraMode==='smart'){
 const focus=activeToken==='bot'?bot:player;
 if(focus){
@@ -744,7 +818,11 @@ targetLook.set(tx,ty,tz);
 camera.position.lerp(desiredCamera,.144);
 cameraLook.lerp(targetLook,.172);
 camera.lookAt(cameraLook);
-  renderer.render(scene,camera);
+  try{
+   renderer.render(scene,camera);
+  }catch(renderError){
+   recoverTo2D(renderError);
+  }
  };
  animate();
 

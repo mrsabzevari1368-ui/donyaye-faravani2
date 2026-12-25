@@ -1,7 +1,39 @@
 const $=id=>document.getElementById(id);const fa=n=>Number(n||0).toLocaleString(localStorage.getItem('df_lang')==='en'?'en-US':'fa-IR');
 const store={get(){try{return JSON.parse(localStorage.getItem('df5')||'{}')}catch(e){return{}}},set(k,v){const d=this.get();d[k]=v;localStorage.setItem('df5',JSON.stringify(d));}};
 let data=store.get();data.transactions=data.transactions||[];data.notes=data.notes||[];data.days=data.days||{};data.score=data.score||0;data.period=data.period||100;data.dailyAmount=Number(data.dailyAmount||0);data.dreams=data.dreams||[];data.gratitude=data.gratitude||[];data.gratitude21=data.gratitude21||[];data.game=data.game||null;let pendingPurchasePhoto=null;let channel='email',token=localStorage.getItem('df_token')||'',role=localStorage.getItem('df_role')||'user';
-function apiBase(){return 'https://donyae-faravani-api.onrender.com'}async function api(path,body,method='POST'){const base=apiBase();if(!base)throw Error('ابتدا نشانی سرور HTTPS را در تنظیمات وارد کنید.');const r=await fetch(base+path,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},...(body?{body:JSON.stringify(body)}:{})});let j={};try{j=await r.json()}catch(e){}if(!r.ok)throw Error(j.error||('خطای سرور '+r.status));return j}
+function apiBase(){return 'https://donyae-faravani-api.onrender.com'}async function api(path,body,method='POST'){
+  const base=apiBase();
+  if(!base)throw Error('ابتدا نشانی سرور HTTPS را در تنظیمات وارد کنید.');
+
+  const controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),60000);
+
+  let r;
+  try{
+    r=await fetch(base+path,{
+      method,
+      headers:{
+        'Content-Type':'application/json',
+        ...(token?{Authorization:'Bearer '+token}:{})
+      },
+      ...(body?{body:JSON.stringify(body)}:{}),
+      signal:controller.signal,
+      cache:'no-store'
+    });
+  }catch(e){
+    if(e.name==='AbortError'){
+      throw Error('مهلت پاسخ‌گویی سرور تمام شد؛ لطفاً دوباره تلاش کنید.');
+    }
+    throw e;
+  }finally{
+    clearTimeout(timeout);
+  }
+
+  let j={};
+  try{j=await r.json()}catch(e){}
+  if(!r.ok)throw Error(j.error||('خطای سرور '+r.status));
+  return j;
+}
 function toast(t){const e=$('toast');e.textContent=t;e.style.display='block';setTimeout(()=>e.style.display='none',2600)}function show(id){document.querySelectorAll('.page').forEach(x=>x.classList.remove('active'));$(id).classList.add('active');window.scrollTo(0,0);if(id==='wallet')renderTransactions();if(id==='progress')renderProgress();if(id==='rewards')renderRewards();if(id==='monopoly')renderGame();}
 function save(){store.set('transactions',data.transactions);store.set('days',data.days);store.set('score',data.score);store.set('period',data.period);store.set('dailyAmount',data.dailyAmount);store.set('notes',data.notes);store.set('dreams',data.dreams);store.set('gratitude',data.gratitude);store.set('gratitude21',data.gratitude21||[]);store.set('gratitude21',data.gratitude21);store.set('game',data.game);updateHome();syncState()}
 function totalIn(){return data.transactions.filter(x=>x.type==='in').reduce((a,x)=>a+x.amount,0)}function balance(){return data.transactions.reduce((a,x)=>a+(x.type==='in'?x.amount:-x.amount),0)}function updateHome(){const completed=Object.keys(data.days).filter(k=>data.days[k]).length;const en=localStorage.getItem('df_lang')==='en';$('balance').textContent=fa(balance())+(en?' Toman':' تومان');$('dayLabel').textContent=en?`Day ${fa(Math.min(completed+1,data.period))} of ${fa(data.period)}`:'روز '+fa(Math.min(completed+1,data.period))+' از '+fa(data.period);$('today').textContent=new Date().toLocaleDateString(en?'en-IE':'fa-IR');const amountLabel=$('dailyAmountLabel');if(amountLabel)amountLabel.textContent=data.dailyAmount>0?(en?'Daily practice amount: ':'مبلغ تمرین روزانه: ')+fa(data.dailyAmount)+(en?' Toman':' تومان'):(en?'Daily amount not set':'مبلغ روزانه تنظیم نشده است');const amountInput=$('dailyAmountInput');if(amountInput&&document.activeElement!==amountInput)amountInput.value=data.dailyAmount||'';}
@@ -18,29 +50,85 @@ function saveGratitude(){const v=$('gratitude').value.trim();if(!v)return toast(
 function renderRewards(){$('rewardScore').textContent=fa(data.score);$('rewardList').innerHTML=[10,50,100,250].map(n=>`<div class="entry">${n} امتیاز — ${data.score>=n?'دریافت‌شده':'قفل'}</div>`).join('');$('dreamList').innerHTML=data.dreams.map(x=>`<div class="entry">🌟 ${esc(x)}</div>`).join('')}function addDream(){const v=$('dreamInput').value.trim();if(!v)return;data.dreams.push(v);$('dreamInput').value='';save();renderRewards()}
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function setChannel(c){channel=c;$('emailField').hidden=c!=='email';$('phoneField').hidden=c!=='sms';$('authMsg').textContent='روش ورود: '+(c==='email'?'ایمیل':'پیامک')}
-async function checkServer(){
-  const status=$('status');
-  if(!apiBase()){
-    status.textContent='● سرور تنظیم نشده';
-    return;
-  }
+let serverCheckPromise=null;
+
+function checkServer(){
+  if(serverCheckPromise) return serverCheckPromise;
+
+  serverCheckPromise=(async()=>{
+    const status=$('status');
+
+    if(!apiBase()){
+      status.textContent='● سرور تنظیم نشده';
+      return;
+    }
+
+    let lastError=null;
+
+    for(let attempt=0;attempt<2;attempt++){
+      const controller=new AbortController();
+      const timeout=setTimeout(()=>controller.abort(),45000);
+
+      try{
+        const r=await fetch(apiBase()+'/health',{
+          signal:controller.signal,
+          cache:'no-store'
+        });
+
+        if(!r.ok)throw new Error('HTTP '+r.status);
+
+        const result=await r.json();
+        if(result.status!=='ok')throw new Error('پاسخ سلامت سرور معتبر نیست.');
+
+        status.textContent='● سرور آنلاین';
+        status.style.color='#b8fff0';
+        loadPublicConfig();
+        return;
+      }catch(e){
+        lastError=e;
+        console.error('Server connection attempt '+(attempt+1)+':',e);
+      }finally{
+        clearTimeout(timeout);
+      }
+
+      if(attempt===0){
+        await new Promise(resolve=>setTimeout(resolve,1500));
+      }
+    }
+
+    status.textContent='● سرور در دسترس نیست؛ دوباره تلاش کنید';
+    status.style.color='#ffe1a8';
+    console.error('Server connection failed:',lastError);
+  })().finally(()=>{
+    serverCheckPromise=null;
+  });
+
+  return serverCheckPromise;
+}
+
+async function loadPublicConfig(){
   const controller=new AbortController();
   const timeout=setTimeout(()=>controller.abort(),15000);
+
   try{
-    const r=await fetch(apiBase()+'/health',{signal:controller.signal,cache:'no-store'});
-    if(!r.ok)throw new Error('HTTP '+r.status);
-    status.textContent='● سرور آنلاین';
-    status.style.color='#b8fff0';
-    loadPublicConfig();
+    const r=await fetch(apiBase()+'/api/config/public',{
+      signal:controller.signal,
+      cache:'no-store'
+    });
+    if(!r.ok)return;
+
+    const j=await r.json();
+    const hero=document.querySelector('.hero div');
+
+    if(j.data&&j.data.welcome&&hero){
+      hero.textContent=String(j.data.welcome).replace(/^"|"$/g,'');
+    }
   }catch(e){
-    console.error('Server connection error:',e);
-    status.textContent='● خطا: '+(e.name||'Error')+' - '+(e.message||'نامشخص');
-    status.style.color='#ffe1a8';
+    console.log('Public config unavailable:',e.message);
   }finally{
     clearTimeout(timeout);
   }
 }
-async function loadPublicConfig(){try{const r=await fetch(apiBase()+'/api/config/public');const j=await r.json();if(j.data&&j.data.welcome){document.querySelector('.hero div').textContent=String(j.data.welcome).replace(/^"|"$/g,'')}}catch(e){}}
 async function requestOtp(){try{const b={channel};if(channel==='email')b.email=$('authEmail').value.trim();else b.phone=$('authPhone').value.trim();const r=await api('/api/auth/request-otp',b);$('authMsg').textContent=r.message||'کد ارسال شد.';toast('کد تأیید ارسال شد.')}catch(e){$('authMsg').textContent=e.message;toast(e.message)}}
 async function verifyOtp(){
   try{const b={channel,code:$('otpCode').value.trim(),name:$('authName').value.trim()};if(channel==='email')b.email=$('authEmail').value.trim();else b.phone=$('authPhone').value.trim();const r=await api('/api/auth/verify-otp',b);token=r.data.token;localStorage.setItem('df_token',token);await refreshSession();$('authMsg').textContent='ورود موفق؛ خوش آمدید '+r.data.name;toast('ورود موفق');await loadState();}
@@ -297,11 +385,138 @@ const UI_TRANSLATIONS={
 'تراکنش':'Transaction','دریافت‌شده':'Earned','قفل':'Locked','محتوا':'Content','فایل':'File','دوره':'Program','درس':'Lesson','واردشده:':'Signed in:','نقش:':'Role:','مدیر':'Administrator','کاربر':'User','محتوا برای کاربران منتشر شده است.':'Content is published for users.','ثبت انجام تمرین امروز':'Mark today’s exercise complete','دوره انتخابی:':'Selected program:','روزهای تکمیل‌شده:':'Completed days:','روز بعدی:':'Next day:','روزهای ثبت‌شده:':'Completed days:','مجموع ورودی‌های ثبت‌شده':'Total recorded income','ورودی':'Income','خروجی':'Expense','خانه':'Home','موجودی':'Balance','تومان':'Toman','شما':'You','رقیب':'Rival','به دنیای فراوانی خوش آمدید':'Welcome to Abundance World','آفلاین':'Offline','سرور آنلاین':'Server online','سرور در دسترس نیست':'Server unavailable'
 };
 const UI_REVERSE=Object.fromEntries(Object.entries(UI_TRANSLATIONS).map(([fa,en])=>[en,fa]));
-function translateText(value,toEnglish){let s=String(value);if(toEnglish){if(UI_TRANSLATIONS[s])return UI_TRANSLATIONS[s];let m=s.match(/^روز (.+) از (.+)$/);if(m)return `Day ${m[1]} of ${m[2]}`;m=s.match(/^روزهای ثبت‌شده: (.+)$/);if(m)return `Completed days: ${m[1]}`;m=s.match(/^امتیاز شما: (.+)$/);if(m)return `Your score: ${m[1]}`;m=s.match(/^دوره انتخابی: (.+) \| روزهای تکمیل‌شده: (.+) \| روز بعدی: (.+)$/);if(m)return `Selected program: ${m[1]} | Completed days: ${m[2]} | Next day: ${m[3]}`;m=s.match(/^روزهای ثبت‌شده: (.+)$/);if(m)return `Completed days: ${m[1]}`;m=s.match(/^امتیاز شما: (.+)$/);if(m)return `Your score: ${m[1]}`;m=s.match(/^شما (.+) خانه حرکت کرد و به «(.+)» رسید\.$/);if(m)return `You moved ${m[1]} spaces and landed on “${m[2]}”.`;m=s.match(/^رقیب (.+) خانه حرکت کرد و به «(.+)» رسید\.$/);if(m)return `Your rival moved ${m[1]} spaces and landed on “${m[2]}”.`;m=s.match(/^موجودی شما: (.+)$/);if(m)return `Your balance: ${m[1]}`;m=s.match(/^مجموع ورودی‌های ثبت‌شده$/);if(m)return 'Total recorded income';return s;}return UI_REVERSE[s]||s;}
+function translateText(value,toEnglish){let s=String(value);if(toEnglish){if(UI_TRANSLATIONS[s])return UI_TRANSLATIONS[s];let m=s.match(/^روز (.+) از (.+)$/);if(m)return `Day ${m[1]} of ${m[2]}`;m=s.match(/^روزهای ثبت‌شده: (.+)$/);if(m)return `Completed days: ${m[1]}`;m=s.match(/^امتیاز شما: (.+)$/);if(m)return `Your score: ${m[1]}`;m=s.match(/^دوره انتخابی: (.+) \| روزهای تکمیل‌شده: (.+) \| روز بعدی: (.+)$/);if(m)return `Selected program: ${m[1]} | Completed days: ${m[2]} | Next day: ${m[3]}`;m=s.match(/^روزهای ثبت‌شده: (.+)$/);if(m)return `Completed days: ${m[1]}`;m=s.match(/^امتیاز شما: (.+)$/);if(m)return `Your score: ${m[1]}`;m=s.match(/^شما (.+) خانه حرکت کرد و به «(.+)» رسید\.$/);if(m)return `You moved ${m[1]} spaces and landed on “${m[2]}”.`;m=s.match(/^رقیب (.+) خانه حرکت کرد و به «(.+)» رسید\.$/);if(m)return `Your rival moved ${m[1]} spaces and landed on “${m[2]}”.`;m=s.match(/^موجودی شما: (.+)$/);if(m)return `Your balance: ${m[1]}`;m=s.match(/^مجموع ورودی‌های ثبت‌شده$/);if(m)return 'Total recorded income';
+
+m=s.match(/^(شما|رقیب) (.+?) خانه حرکت کرد و به «(.+?)» رسید\.(.*)$/);
+if(m){
+  const who=m[1]==='شما'?'You':'Your rival';
+  let tail=m[4];
+  const rules=[
+    [/ انتقال به بازداشتگاه!/g,' Sent to jail!'],
+    [/ مالیات شهری: /g,' City tax: '],
+    [/ مالیات لوکس: /g,' Luxury tax: '],
+    [/پاداش فرصت: (.+?) دریافت کردید\./g,'Opportunity bonus: $1 received.'],
+    [/هزینه تعمیرات: (.+?) پرداخت کردید\./g,'Repair cost: $1 paid.'],
+    [/جایزه مسابقه: (.+?) دریافت کردید\./g,'Competition prize: $1 received.'],
+    [/عوارض شهری: (.+?) پرداخت کردید\./g,'City fee: $1 paid.'],
+    [/سود سرمایه‌گذاری: (.+?) دریافت کردید\./g,'Investment profit: $1 received.'],
+    [/ قیمت ملک /g,' Property price: '],
+    [/ رقیب ملک را خرید\./g,' Your rival purchased the property.'],
+    [/ اجاره /g,' Rent: '],
+    [/ پرداخت شد\./g,' paid.']
+  ];
+  for(const [pattern,replacement] of rules) tail=tail.replace(pattern,replacement);
+  return `${who} moved ${m[2]} spaces and landed on “${m[3]}”.${tail}`;
+}
+
+m=s.match(/^ملک «(.+)» به قیمت (.+) خریداری شد\.$/);
+if(m)return `Property “${m[1]}” purchased for ${m[2]}.`;
+
+m=s.match(/^گزارش پایان سال (.+) ثبت شد\. سود خالص شما: (.+)\.(.*)$/);
+if(m){
+  let result=`Year ${m[1]} report saved. Your net profit: ${m[2]}.`;
+  let tail=m[3];
+  tail=tail.replace(/ بازی به دلیل ورشکستگی پایان یافت\./g,' The game ended due to bankruptcy.');
+  tail=tail.replace(/ تبریک! شما دو سال متوالی به استقلال مالی رسیدید\./g,' Congratulations! You achieved financial independence for two consecutive years.');
+  tail=tail.replace(/ ده سال به پایان رسید؛ گزارش نهایی عملکرد اقتصادی آماده است\./g,' The ten-year game has ended; the final financial performance report is ready.');
+  return result+tail;
+}
+
+m=s.match(/^خانه برای (.+) ساخته شد؛ هزینه (.+)\.$/);
+if(m)return `A house was built on ${m[1]}; cost: ${m[2]}.`;
+
+m=s.match(/^ملک به مبلغ (.+) به رهن گذاشته شد\.$/);
+if(m)return `Property mortgaged for ${m[1]}.`;
+
+if(s==='از خرید ملک صرف‌نظر کردید.')return 'You declined to purchase the property.';
+if(s==='شرایط خرید فراهم نیست.')return 'Purchase conditions are not met.';
+
+return s;}return UI_REVERSE[s]||s;}
 function setLanguage(lang){lang=lang==='en'?'en':'fa';localStorage.setItem('df_lang',lang);document.documentElement.lang=lang;document.documentElement.dir=lang==='fa'?'rtl':'ltr';document.body.dir=lang==='fa'?'rtl':'ltr';document.body.classList.toggle('english',lang==='en');document.title=lang==='en'?'Abundance World':'دنیای فراوانی';const theme=document.querySelector('meta[name=theme-color]');if(theme)theme.content='#064b38';if($('languageSelect'))$('languageSelect').value=lang;translateInterface();updateHome();renderProgress();renderTransactions();renderRewards();renderNotes();renderGame();}
-function translateInterface(){const en=localStorage.getItem('df_lang')==='en';const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let n;while((n=walker.nextNode())){const raw=n.nodeValue,trim=raw.trim();if(!trim)continue;const translated=translateText(trim,en);if(translated!==trim)n.nodeValue=raw.replace(trim,translated);}document.querySelectorAll('input,textarea,option').forEach(el=>{['placeholder','title'].forEach(a=>{const v=el.getAttribute(a);if(v){const x=translateText(v,en);if(x!==v)el.setAttribute(a,x);}});if(el.tagName==='OPTION'){const x=translateText(el.textContent,en);if(x!==el.textContent)el.textContent=x;}});}
+const languageTextSources = new WeakMap();
+const languageAttributeSources = new WeakMap();
+
+function translateInterface(){
+  const en = localStorage.getItem('df_lang') === 'en';
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  let node;
+
+  while((node = walker.nextNode())){
+    const parentTag = node.parentElement && node.parentElement.tagName;
+    if(parentTag === 'SCRIPT' || parentTag === 'STYLE') continue;
+
+    const current = node.nodeValue;
+    if(!current.trim()) continue;
+
+    let record = languageTextSources.get(node);
+    if(!record){
+      record = {source: current, applied: current};
+      languageTextSources.set(node, record);
+    }else if(current !== record.applied){
+      record.source = current;
+    }
+
+    const trimmed = record.source.trim();
+    const translated = en ? translateText(trimmed, true) : trimmed;
+    const output = record.source.replace(trimmed, translated);
+
+    if(node.nodeValue !== output) node.nodeValue = output;
+    record.applied = output;
+  }
+
+  document.querySelectorAll('input,textarea,option').forEach(el=>{
+    let records = languageAttributeSources.get(el);
+    if(!records){
+      records = new Map();
+      languageAttributeSources.set(el, records);
+    }
+
+    ['placeholder','title'].forEach(attr=>{
+      const current = el.getAttribute(attr);
+      if(current === null) return;
+
+      let record = records.get(attr);
+      if(!record){
+        record = {source: current, applied: current};
+        records.set(attr, record);
+      }else if(current !== record.applied){
+        record.source = current;
+      }
+
+      const output = en ? translateText(record.source, true) : record.source;
+      if(current !== output) el.setAttribute(attr, output);
+      record.applied = output;
+    });
+  });
+}
 let languageObserver;function initializeLanguage(){setLanguage(localStorage.getItem('df_lang')||'fa');languageObserver=new MutationObserver(()=>{if(localStorage.getItem('df_lang')==='en')translateInterface()});languageObserver.observe(document.body,{childList:true,subtree:true,characterData:true});}
-initializeLanguage();checkServer();
+let lastServerRecheck=0;
+
+function recheckServerOnReturn(){
+  const now=Date.now();
+  if(now-lastServerRecheck<20000)return;
+  lastServerRecheck=now;
+  checkServer();
+}
+
+window.addEventListener('online',()=>{
+  recheckServerOnReturn();
+});
+
+window.addEventListener('offline',()=>{
+  const status=$('status');
+  if(status){
+    status.textContent='● آفلاین';
+    status.style.color='#ffe1a8';
+  }
+});
+
+document.addEventListener('visibilitychange',()=>{
+  if(!document.hidden)recheckServerOnReturn();
+});
+
+initializeLanguage();
+checkServer();
 
 
 // v5.4: persistent Abundance Challenge, fixed Monopoly purchase flow, and two-step account access.
@@ -654,25 +869,51 @@ initGameSoundSettings();
 function rollDice() {
   const game = g();
   if (diceBusy || game.over || game.turn !== 'me') return;
+
   diceBusy = true;
   playGameSound('dice');
+
   const die = $('diceCube');
   if (die) die.classList.add('rolling');
-  $('rollBtn').disabled = true;
+  const button = $('rollBtn');
+  if (button) button.disabled = true;
+
   window.setTimeout(() => {
-    const first = 1 + Math.floor(Math.random() * 6);
-    const second = 1 + Math.floor(Math.random() * 6);
-    if (die) {
-      die.classList.remove('rolling');
-      die.textContent = ['','⚀','⚁','⚂','⚃','⚄','⚅'][first];
-      die.setAttribute('aria-label', 'تاس ' + fa(first) + ' و ' + fa(second));
+    try {
+      const first = 1 + Math.floor(Math.random() * 6);
+      const second = 1 + Math.floor(Math.random() * 6);
+
+      if (die) {
+        die.classList.remove('rolling');
+        die.textContent = ['','⚀','⚁','⚂','⚃','⚄','⚅'][first];
+        die.setAttribute('aria-label', 'تاس ' + fa(first) + ' و ' + fa(second));
+      }
+
+      game.lastRoll = [first, second];
+      movePlayer('me', first + second);
+      game.message = 'تاس شما: ' + fa(first) + ' + ' + fa(second) + ' = ' + fa(first + second) + ' · ' + game.message;
+
+      if (!game.over && game.pendingBuy == null) endUserTurn();
+      else renderGame();
+
+    } catch (error) {
+      console.error('Monopoly dice error:', error);
+      game.message = 'خطایی در اجرای نوبت رخ داد؛ دوباره تلاش کنید.';
+      try {
+        renderGame();
+      } catch (renderError) {
+        console.error('Monopoly recovery error:', renderError);
+      }
+    } finally {
+      diceBusy = false;
+      if (die) die.classList.remove('rolling');
+
+      const current = g();
+      const rollButton = $('rollBtn');
+      if (rollButton) {
+        rollButton.disabled = !!current.over || current.turn !== 'me';
+      }
     }
-    game.lastRoll = [first, second];
-    movePlayer('me', first + second);
-    game.message = 'تاس شما: ' + fa(first) + ' + ' + fa(second) + ' = ' + fa(first + second) + ' · ' + game.message;
-    if (!game.over && game.pendingBuy == null) endUserTurn();
-    else renderGame();
-    diceBusy = false;
   }, 620);
 }
 
