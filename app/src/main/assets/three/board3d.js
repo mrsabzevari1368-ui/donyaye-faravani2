@@ -497,7 +497,7 @@ function buildBoard(){
   const plaque=addBox(scene,4.7,.12,2.1,0,.34,0,mat(0x123e30,.55,.3));
  plaque.receiveShadow=true;
 
- const logo=textSprite('دنیای فراوانی',{color:'#f9e3a5',font:'bold 58px sans-serif',width:4.2,height:1.05});
+ const logo=textSprite('فراوانا',{color:'#f9e3a5',font:'bold 58px sans-serif',width:4.2,height:1.05});
  logo.position.set(0,.48,0);
  scene.add(logo);
 

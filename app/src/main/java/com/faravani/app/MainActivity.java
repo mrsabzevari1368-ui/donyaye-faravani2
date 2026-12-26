@@ -39,9 +39,63 @@ public class MainActivity extends Activity {
             ) {
                 return loader.shouldInterceptRequest(request.getUrl());
             }
+
+            @Override
+            public void onReceivedError(
+                WebView view,
+                android.webkit.WebResourceRequest request,
+                android.webkit.WebResourceError error
+            ) {
+                super.onReceivedError(view, request, error);
+                String url = request.getUrl().toString();
+                if (url.contains("donyae-faravani-api.onrender.com")) {
+                    String message = "NETWORK code=" + error.getErrorCode()
+                        + " description=" + error.getDescription();
+                    android.util.Log.e("FaravaniNetwork", url + " " + message);
+                    reportNetworkError(view, message);
+                }
+            }
+
+            @Override
+            public void onReceivedHttpError(
+                WebView view,
+                android.webkit.WebResourceRequest request,
+                android.webkit.WebResourceResponse response
+            ) {
+                super.onReceivedHttpError(view, request, response);
+                String url = request.getUrl().toString();
+                if (url.contains("donyae-faravani-api.onrender.com")) {
+                    String message = "HTTP status=" + response.getStatusCode()
+                        + " reason=" + response.getReasonPhrase();
+                    android.util.Log.e("FaravaniNetwork", url + " " + message);
+                    reportNetworkError(view, message);
+                }
+            }
+
+            @Override
+            public void onReceivedSslError(
+                WebView view,
+                android.webkit.SslErrorHandler handler,
+                android.net.http.SslError error
+            ) {
+                String message = "SSL error: " + error.toString();
+                android.util.Log.e("FaravaniNetwork", message);
+                reportNetworkError(view, message);
+                handler.cancel();
+            }
         });
 
         webView.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onConsoleMessage(android.webkit.ConsoleMessage message) {
+                android.util.Log.e(
+                    "FaravaniConsole",
+                    message.message() + " line=" + message.lineNumber()
+                        + " source=" + message.sourceId()
+                );
+                return true;
+            }
+
             @Override
             public boolean onShowFileChooser(
                 WebView view,
@@ -73,6 +127,14 @@ public class MainActivity extends Activity {
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
 
         webView.loadUrl("https://appassets.androidplatform.net/assets/index.html");
+    }
+
+    private void reportNetworkError(WebView view, String message) {
+        String safeMessage = org.json.JSONObject.quote(message);
+        view.post(() -> view.evaluateJavascript(
+            "window.__nativeNetError = " + safeMessage + ";",
+            null
+        ));
     }
 
     @Override

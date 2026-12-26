@@ -1,0 +1,180 @@
+<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><meta name="theme-color" content="#064b38"><title>دنیای فراوانی</title><link rel="stylesheet" href="style.css"></head><body>
+<header><div class="brand"><span class="brand-mark">✦</span><span>دنیای فراوانی</span></div><div class="sub">فضای حرفه‌ای یادگیری، رشد و فراوانی</div><div id="status" class="status">● آفلاین</div></header>
+<main>
+<section id="home" class="page"><div class="hero"><div>امروز، روزی تازه برای فراوانی است</div><small id="today"></small><h1>به مسیر رشد و فراوانی خوش آمدید</h1><div class="daily-amount">بازی‌ها و دوره‌های شما در بخش‌های اختصاصی قرار دارند.</div><span id="dayLabel" hidden></span><span id="dailyAmountLabel" hidden></span></div><h2>مسیر رشد و فراوانی</h2><div class="tiles"><button class="menu-tile" onclick="show('abundance')"><span class="tile-icon">🌟</span><span>بازی فراوانی</span></button><button class="menu-tile" onclick="show('monopoly')"><span class="tile-icon">🎲</span><span>بازی مونوپولی</span></button><button class="menu-tile" onclick="show('notes')"><span class="tile-icon">▤</span><span>یادداشت‌ها</span></button><button class="menu-tile" onclick="show('mind')"><span class="tile-icon">🧠</span><span>دفتر شکرگزاری</span></button><button class="menu-tile" onclick="show('rewards')"><span class="tile-icon">🏆</span><span>جوایز و پاداش‌ها</span></button><button class="menu-tile" onclick="show('library')"><span class="tile-icon">🎓</span><span>آموزش‌ها و کتابخانه</span></button><button class="menu-tile" onclick="show('assistant')"><span class="tile-icon">✦</span><span>دستیار هوشمند</span></button><button class="menu-tile" onclick="openAnswers()"><span class="tile-icon">💬</span><span>پاسخ سؤالات</span></button><button class="menu-tile" onclick="show('settings')"><span class="tile-icon">⚙</span><span>تنظیمات برنامه</span></button></div><div class="walletbox"><small>کیف پول فراوانی</small><strong id="balance">۰ تومان</strong><small>مجموع ورودی‌های ثبت‌شده</small></div><div class="quote">با ذهنی مثبت، هر روز یک قدم به سوی فراوانی بردارید.</div></section>
+<section id="wallet" class="page"><h2>کیف پول فراوانی</h2><p>ثبت ورودی و خروجی روزانه و محاسبه موجودی تجمعی</p><div class="notice">واریز به کیف پول در این بخش ممکن است؛ ثبت خرید و هزینه‌کرد بودجه روزانه فقط از بازی فراوانی انجام می‌شود.</div><label>نوع تراکنش</label><select id="txType"><option value="in">ورودی پول</option><option value="out">خروجی پول</option></select><label>مبلغ (تومان)</label><input id="txAmount" type="number" min="1" placeholder="مثلاً ۱۰۰۰۰۰۰"><label>شرح</label><input id="txNote" placeholder="شرح واریز یا تراکنش"><label>عکس خرید (اختیاری)</label><input id="purchasePhoto" type="file" accept="image/*" onchange="previewPurchasePhoto(this)"><div id="purchasePhotoPreview" class="photo-preview" hidden></div><button class="primary" onclick="addTransaction()">ثبت واریز به کیف پول</button><h3>تاریخچه تراکنش‌ها</h3><div id="transactions"></div></section>
+<section id="progress" class="page"><h2>برنامه رشد شخصی</h2><div class="stat" id="progressText"></div><div class="progressbar"><i id="progressBar"></i></div><div class="stack"><button onclick="chooseDays(30)">انتخاب دوره ۳۰ روزه</button><button onclick="chooseDays(60)">انتخاب دوره ۶۰ روزه</button><button onclick="chooseDays(90)">انتخاب دوره ۹۰ روزه</button><button onclick="chooseDays(100)">انتخاب دوره ۱۰۰ روزه</button></div><button class="primary" onclick="completeToday()">ثبت انجام تمرین امروز (+۱۰ امتیاز)</button><p id="score"></p><div id="dailyHistory"></div></section>
+<section id="notes" class="page"><h2>یادداشت‌ها</h2><textarea id="noteText" rows="5" placeholder="یادداشت امروز..."></textarea><button class="primary" onclick="saveNote()">ذخیره یادداشت</button><div id="notesList"></div></section>
+<section id="mind" class="page">
+<div class="gratitude-heading">
+<h2>دفتر شکرگزاری</h2>
+<button class="info-trigger" type="button" onclick="toggleGratitudeInfo()" aria-label="توضیحات دفتر شکرگزاری">💥</button>
+</div>
+<div id="gratitudeInfo" class="info-panel" hidden>
+این دفتر به مدت بیست و یک روز انجام می‌شود. هر روز صبح بابت پنج موهبتی که خدا به شما داده شکر کنید و آنها را ثبت کنید. شب‌ها قبل از خواب یک دور آنها را مرور کنید و بعد از هر مورد بگویید: «خدایا شکر که نعمت‌هایت را به ما ارزانی داشتی». هر پیشرفت یا جذبی را، هرچقدر کوچک، در قسمت یادداشت‌ها ثبت کنید.
+</div>
+<div class="card">
+<div id="gratitudeDay" class="gratitude-day">روز ۱ از ۲۱</div>
+<p>هر روز صبح پنج موهبت خود را بنویسید:</p>
+<label>موهبت شماره 1</label><textarea id="gratitudeItem1" rows="2" placeholder="برای چه چیزی شکرگزار هستید؟"></textarea><label>موهبت شماره 2</label><textarea id="gratitudeItem2" rows="2" placeholder="برای چه چیزی شکرگزار هستید؟"></textarea><label>موهبت شماره 3</label><textarea id="gratitudeItem3" rows="2" placeholder="برای چه چیزی شکرگزار هستید؟"></textarea><label>موهبت شماره 4</label><textarea id="gratitudeItem4" rows="2" placeholder="برای چه چیزی شکرگزار هستید؟"></textarea><label>موهبت شماره 5</label><textarea id="gratitudeItem5" rows="2" placeholder="برای چه چیزی شکرگزار هستید؟"></textarea>
+<button class="primary" onclick="saveGratitudeMorning()">ثبت پنج موهبت صبحگاهی</button>
+<div id="gratitudeNightArea">
+<p>شب‌ها موارد بالا را مرور کنید و پس از هر مورد بگویید: «خدایا شکر که نعمت‌هایت را به ما ارزانی داشتی».</p>
+<button onclick="completeGratitudeNight()">مرور شبانه انجام شد</button>
+</div>
+<div id="gratitudeStatus" class="notice"></div>
+</div>
+<div class="card">
+<h3>ثبت پیشرفت یا جذب امروز</h3>
+<textarea id="gratitudeNote" rows="3" placeholder="هر پیشرفت یا اتفاق مثبتی، حتی کوچک..."></textarea>
+<button onclick="saveGratitudeNote()">ثبت در یادداشت‌ها</button>
+</div>
+<div class="card">
+<h3>سوابق دفتر شکرگزاری</h3>
+<div id="gratitudeHistory"></div>
+</div>
+</section>
+<section id="rewards" class="page"><h2>جوایز و پاداش‌ها</h2><div class="card">امتیاز شما: <strong id="rewardScore">۰</strong></div><div id="rewardList"></div><h3>اهداف و آرزوها</h3><input id="dreamInput" placeholder="هدف یا آرزوی شما"><button onclick="addDream()">افزودن به فهرست آرزوها</button><div id="dreamList"></div></section>
+<section id="abundance" class="page">
+<div class="gratitude-heading">
+<h2>بازی فراوانی</h2>
+<button class="info-trigger" type="button" onclick="toggleAbundanceInfo()" aria-label="توضیحات بازی فراوانی">💥</button>
+</div>
+<div id="abundanceInfo" class="info-panel" hidden>
+<p>بنام خدای فراوانی</p>
+<p>بازی فراوانی شامل چهار بخش ۳۰، ۶۰، ۹۰ و ۱۰۰ روزه می‌باشد که کاربر با توجه به آمادگی ذهنی و توانایی خود، دوره مناسب را انتخاب می‌کند. پیشنهاد من برای شروع، دوره سی روزه است.</p>
+<p>برای روز اول یک مبلغ دلخواه تعیین می‌کنید و تا انتهای آن روز باید مبلغ دریافتی را کامل هزینه کنید. هر روز مبلغ روز جدید با مبلغ روز قبل جمع می‌شود. مثلاً اگر روز اول مبلغ ده میلیون تومان به عنوان شروع برنامه انتخاب کنیم، در روز چهارم مبلغ چهل میلیون و روز پنجم پنجاه میلیون می‌شود و تا روز آخر به همین صورت مبلغ اضافه می‌شود.</p>
+<p>اگر یک روز تمام یا بخشی از مبلغ را هزینه نکنید، دوباره به روز اول برمی‌گردید. مبالغ قابل سرمایه‌گذاری و پس‌انداز نیستند و نمی‌توان با آنها بدهی پرداخت کرد و حتماً باید خرج شوند.</p>
+<p>موفق باشید ♥️</p>
+</div><div id="abundanceSetup" class="card"><h3>آغاز مسیر جدید</h3><p>مدت و بودجه روزانه را انتخاب کنید. تا پایان یا شکست بازی، امکان آغاز بازی دیگری وجود ندارد.</p><label>مدت بازی</label><select id="abDays"><option value="30">۳۰ روز</option><option value="60" selected>۶۰ روز</option><option value="90">۹۰ روز</option><option value="100">۱۰۰ روز</option></select><label>واحد پول</label><select id="abCurrency"><option value="IRT">تومان</option><option value="USD">دلار</option></select><label>مبلغ ورودی روزانه</label><input id="abAmount" type="number" min="1" step="any" placeholder="مبلغ روزانه"><button class="primary" onclick="startAbundanceGame()">شروع بازی فراوانی</button></div><div id="abundanceActive" hidden><div class="ab-hero"><small id="abStatus">بازی فعال</small><strong id="abDay">روز ۱</strong><div class="ab-progress"><i id="abProgress"></i></div><div class="ab-balance"><span>بودجه امروز</span><b id="abRemaining">۰</b></div><small id="abTotal"></small></div><div class="card"><h3>ثبت هزینه امروز</h3><label>مبلغ هزینه</label><input id="abSpendAmount" type="number" min="0.01" step="any" placeholder="مبلغ هزینه"><label>شرح هزینه</label><input id="abSpendNote" placeholder="مثلاً خرید روزانه"><button class="primary" onclick="spendAbundance()">ثبت هزینه</button><div id="abSpendList"></div></div><div class="card"><h3>افزایش مبلغ روزانه</h3><p>افزایش از روز جاری به بعد اعمال می‌شود؛ روزهای قبلی تغییر نمی‌کنند.</p><input id="abIncrease" type="number" min="0.01" step="any" placeholder="مبلغ افزایش"><button onclick="increaseAbundanceDaily()">افزایش بودجه روزانه</button></div><button class="muted" onclick="finishAbundanceGame()">پایان بازی</button></div><div id="abundanceResult" class="card" hidden></div></section>
+<section id="monopoly" class="page"><h2>بازی املاک؛ رقابت خرید و توسعه</h2><p>نسخه مستقل با تاس، خرید ملک، اجاره، کارت رویداد، زندان و توسعه خانه و هتل.</p>
+
+<div class="gameinfo"><span>دارایی شما: <b id="playerCash">۱۵۰۰</b></span><span>دارایی رقیب: <b id="botCash">۱۵۰۰</b></span><span>نوبت: <b id="turnLabel">شما</b></span></div><div id="annualReport" class="annual-report"></div><div class="board-stage"><div id="board" class="board"></div></div>
+<div class="camera-controls">
+<button type="button" onclick="setMonopolyCameraMode('smart')">هوشمند</button>
+<button type="button" onclick="setMonopolyCameraMode('overview')">نمای کلی</button>
+<button type="button" onclick="zoomMonopolyCamera(-0.12)">−</button>
+<button type="button" onclick="zoomMonopolyCamera(0.12)">+</button>
+</div>
+<div class="card"><div id="gameMessage">برای شروع بازی، تاس بیندازید.</div><button class="primary roll-control" id="rollBtn" onclick="rollDice()"><span class="dice-cube" id="diceCube" aria-hidden="true">⚄</span><span>انداختن تاس و حرکت</span></button><div class="gameactions" id="gameActions"></div><button class="muted" onclick="newGame()">شروع بازی جدید</button></div><h3>املاک شما</h3><div id="owned"></div></section>
+
+<section id="library" class="page"><h2>کتابخانه و آموزش‌ها</h2><p>دوره‌ها و فایل‌هایی که مدیر منتشر کرده است در این بخش نمایش داده می‌شوند.</p><button class="primary" onclick="loadPublishedContent()">به‌روزرسانی محتوا</button><div id="adminContentPanel" class="card" hidden><h3>مدیریت محتوای آموزشی ویژه مدیر</h3><h3>انتشار درس متنی</h3><label>عنوان درس</label><input id="textTitle" placeholder="عنوان دوره یا درس"><label>توضیح کوتاه</label><input id="textDescription" placeholder="توضیح درس"><label>متن آموزشی</label><textarea id="textBody" rows="6" placeholder="متن درس را وارد کنید..."></textarea><label>دسته‌بندی</label><select id="textCategory"><option value="course">دوره آموزشی</option><option value="text">مقاله و متن</option></select><button class="primary" onclick="createTextContent()">ذخیره درس متنی</button><h3>بارگذاری فایل آموزشی</h3><label>عنوان فایل</label><input id="fileTitle" placeholder="عنوان دوره یا فایل"><label>توضیح</label><input id="fileDescription" placeholder="توضیح برای کاربران"><label>نوع محتوا</label><select id="fileCategory"><option value="course">دوره آموزشی</option><option value="audio">فایل صوتی</option><option value="video">ویدئو</option><option value="image">تصویر</option><option value="document">فایل متنی یا PDF</option></select><label>انتخاب فایل (حداکثر ۱۰۰ مگابایت)</label><input id="contentFile" type="file" accept=".txt,.pdf,.doc,.docx,.epub,audio/*,video/*,image/*"><label><input id="publishNow" type="checkbox" checked> پس از بارگذاری برای کاربران منتشر شود</label><button class="primary" onclick="uploadContent()">بارگذاری و ذخیره محتوا</button><h3>مدیریت محتوا</h3><button onclick="loadAdminContent()">به‌روزرسانی فهرست محتوا</button><div id="contentOutput"></div></div><div id="publishedContent"><p>برای مشاهده محتوای منتشرشده وارد حساب شوید.</p></div><div id="contentViewer" class="card" hidden></div></section>
+<section id="assistant" class="page">
+<h2>دستیار هوشمند فراوانی</h2>
+<p>پرسش خود را مطرح کنید؛ دستیار در صورت نیاز وب را جست‌وجو می‌کند و منابع را نمایش می‌دهد.</p>
+<div class="ai-toolbar">
+<button class="muted" onclick="startNewAiConversation()">＋ گفت‌وگوی جدید</button>
+<button class="muted" onclick="loadAiConversations()">به‌روزرسانی تاریخچه</button>
+</div>
+<div class="card">
+<h3>گفت‌وگوهای قبلی</h3>
+<div id="aiConversationList" class="ai-conversation-list"><p>برای مشاهده تاریخچه وارد حساب شوید.</p></div>
+</div>
+<div id="chatLog" class="chatlog ai-chatlog"></div>
+<textarea id="chatInput" rows="3" maxlength="4000" placeholder="سؤال خود را بنویسید..."></textarea>
+<button id="aiSendButton" class="primary" onclick="sendWebSearchChat()">ارسال پرسش</button>
+<p class="ai-disclaimer">پاسخ‌های هوش مصنوعی ممکن است خطا داشته باشند. اطلاعات مهم را با منابع معتبر بررسی کنید. موفقیت مالی یا نتیجه قانون جذب تضمین‌شده نیست.</p>
+</section>
+<section id="answers" class="page">
+<h2>پاسخ سؤالات</h2>
+<p>روش ارتباط خود را انتخاب کنید.</p>
+<div class="qa-choice-grid">
+<button class="qa-choice" onclick="chooseAnswerMode('manager')"><strong>👤 پرسش از مدیر</strong><small>ارسال سؤال و دریافت پاسخ از مدیر</small></button>
+<button class="qa-choice" onclick="openWebAssistant()"><strong>✦ دستیار هوشمند با جست‌وجوی وب</strong><small>پاسخ فارسی، تاریخچه شخصی و منابع قابل بررسی</small></button>
+</div>
+<div id="managerQuestionArea" class="card" hidden>
+<h3>ارسال پرسش برای مدیر</h3>
+<label>موضوع سؤال</label><input id="supportSubject" maxlength="180" placeholder="موضوع سؤال">
+<label>متن سؤال</label><textarea id="supportFirstMessage" rows="4" maxlength="5000" placeholder="سؤال خود را بنویسید"></textarea>
+<button class="primary" onclick="createSupportQuestion()">ارسال سؤال</button>
+<h3>گفت‌وگوهای من</h3>
+<button onclick="loadMySupportThreads()">به‌روزرسانی سؤال‌ها</button>
+<div id="mySupportThreads" class="support-thread-list"></div>
+<div id="mySupportConversation" class="support-conversation"></div>
+<div id="mySupportReplyArea" hidden>
+<label>پیام جدید</label><textarea id="mySupportReply" rows="3" maxlength="5000"></textarea>
+<button class="primary" onclick="sendMySupportReply()">ارسال پیام</button>
+</div>
+</div>
+</section>
+
+
+<section id="settings" class="page">
+<h2>تنظیمات برنامه</h2>
+<div class="card">
+<h3>زبان برنامه / App language</h3>
+<select id="languageSelect" onchange="setLanguage(this.value)">
+<option value="fa">فارسی</option>
+<option value="en">English</option>
+</select>
+</div>
+<div class="card">
+<h3>صدای بازی مونوپولی</h3>
+<div class="game-sound-settings">
+<label>
+<input id="gameSoundToggle" type="checkbox" checked
+onchange="setGameSoundEnabled(this.checked)">
+صدای بازی
+</label>
+<label for="gameSoundVolume">میزان صدا</label>
+<input id="gameSoundVolume" type="range"
+min="0" max="1" step="0.05" value="0.45"
+oninput="setGameSoundVolume(this.value)">
+</div>
+</div>
+<div class="card">
+<h3>حساب کاربری و مدیریت</h3>
+<p>برای ورود، ثبت‌نام یا دسترسی به پنل مدیریت وارد بخش حساب کاربری شوید.</p>
+<button class="primary" onclick="show('account')">ورود به حساب کاربری و پنل مدیریت</button>
+</div>
+</section>
+
+<section id="account" class="page active"><h2>حساب کاربری</h2><div class="card"><h3>ورود و ثبت‌نام کاربران</h3><button type="button" class="muted" onclick="enterGuestMode()">ورود به‌عنوان مهمان؛ فقط دو بازی</button><button type="button" class="recovery-launch" onclick="setAuthMode('forgot')">🔐 فراموشی رمز عبور؟ بازیابی با پیامک یا ایمیل</button><div class="switch auth-switch"><button onclick="setAuthMode('register')">ثبت‌نام</button><button onclick="setAuthMode('login')">ورود</button><button onclick="setAuthMode('forgot')">بازیابی رمز</button></div><div id="registerFields">
+<label>روش تأیید حساب</label><div class="auth-method"><button type="button" class="selected" id="emailMethod" onclick="setChannel('email')">ایمیل</button><button type="button" id="smsMethod" onclick="setChannel('sms')">پیامک</button></div>
+<div id="emailField"><label>ایمیل</label><input id="authEmail" type="email" autocomplete="email" placeholder="name@example.com"></div>
+<div id="phoneField" hidden><label>شماره تلفن همراه با پیش‌شماره کشور</label><input id="authPhone" type="tel" autocomplete="tel" placeholder="+98912..."></div>
+<label>نام نمایشی</label><input id="authName" placeholder="نام شما">
+<button id="requestOtpBtn" class="primary" onclick="requestOtp()">ارسال کد تأیید</button><p id="otpTimer" class="auth-otp-timer" aria-live="polite"></p><button type="button" id="resendOtpBtn" class="muted" onclick="requestOtp()" hidden disabled>ارسال مجدد کد ثبت‌نام</button>
+<label>کد شش‌رقمی</label><input id="otpCode" inputmode="numeric" maxlength="6" placeholder="123456">
+<label>نام کاربری دلخواه</label><input id="newUsername" autocomplete="username" placeholder="۳ تا ۳۲ نویسه انگلیسی">
+<label>انتخاب رمز عبور</label><input id="newPassword" type="password" autocomplete="new-password" placeholder="حداقل ۸ نویسه">
+<button class="primary" onclick="verifyOtp()">تأیید کد و تکمیل ثبت‌نام</button>
+</div>
+<div id="loginFields" hidden><label>نام کاربری یا ایمیل</label><input id="loginUsername" autocomplete="username"><label>رمز عبور</label><input id="loginPassword" type="password" autocomplete="current-password"><button class="primary" onclick="passwordLogin()">ورود با رمز عبور</button>
+<button type="button" class="text-action" onclick="toggleOtpLogin(true)">ورود با کد یک‌بارمصرف ایمیل یا پیامک</button>
+<div id="loginOtpFields" class="login-otp-box" hidden>
+<label>روش دریافت کد</label><div class="auth-method"><button type="button" id="loginEmailMethod" class="selected" onclick="setLoginOtpChannel('email')">ایمیل</button><button type="button" id="loginSmsMethod" onclick="setLoginOtpChannel('sms')">پیامک</button></div>
+<div id="loginOtpEmailField"><label>ایمیل حساب</label><input id="loginOtpEmail" type="email" placeholder="name@example.com"></div>
+<div id="loginOtpPhoneField" hidden><label>شماره تلفن حساب</label><input id="loginOtpPhone" type="tel" placeholder="+98912..."></div>
+<button id="requestLoginOtpBtn" onclick="requestLoginOtp()">ارسال کد ورود</button><p id="loginOtpTimer" class="auth-otp-timer" aria-live="polite"></p><button type="button" id="resendLoginOtpBtn" class="muted" onclick="requestLoginOtp()" hidden disabled>ارسال مجدد کد ورود</button>
+<label>کد شش‌رقمی</label><input id="loginOtpCode" inputmode="numeric" maxlength="6" placeholder="123456">
+<button class="primary" onclick="verifyLoginOtp()">تأیید کد و ورود</button>
+</div><button type="button" class="text-action" onclick="setAuthMode('forgot')">رمز عبور را فراموش کرده‌ام</button></div>
+<div id="forgotFields" hidden>
+<label>بازیابی از طریق</label><div class="auth-method"><button type="button" class="selected" id="resetEmailMethod" onclick="setResetChannel('email')">ایمیل</button><button type="button" id="resetSmsMethod" onclick="setResetChannel('sms')">پیامک</button></div>
+<div id="resetEmailField"><label>ایمیل ثبت‌شده</label><input id="resetEmail" type="email" placeholder="name@example.com"></div>
+<div id="resetPhoneField" hidden><label>شماره تلفن ثبت‌شده</label><input id="resetPhone" type="tel" placeholder="+98912..."></div>
+<button id="requestResetOtpBtn" class="primary" onclick="requestPasswordReset()">ارسال کد بازیابی</button><p id="resetOtpTimer" class="auth-otp-timer" aria-live="polite"></p><button type="button" id="resendResetOtpBtn" class="muted" onclick="requestPasswordReset()" hidden disabled>ارسال مجدد کد بازیابی</button>
+<label>کد شش‌رقمی</label><input id="resetCode" inputmode="numeric" maxlength="6" placeholder="123456">
+<label>رمز عبور جدید</label><input id="resetPassword" type="password" autocomplete="new-password" placeholder="حداقل ۸ نویسه">
+<button class="primary" onclick="completePasswordReset()">تأیید کد و تغییر رمز</button>
+</div>
+<div id="authMsg"></div><div id="sessionInfo" class="notice">وضعیت ورود: وارد نشده</div><div id="userSessionInfo" class="notice">وضعیت ورود: مهمان</div><button class="muted" onclick="logout()">خروج از حساب</button></div><div id="adminPanel" class="card" hidden><h2>پنل اختصاصی مدیر</h2><p class="admin-notice">فقط مدیر می‌تواند دوره و محتوای عمومی اضافه، ویرایش، منتشر یا حذف کند.</p><h3>مدیریت کاربران</h3>
+<div class="admin-user-create">
+<label>نام نمایشی کاربر جدید</label><input id="newUserName" placeholder="نام کاربر">
+<label>ایمیل کاربر جدید</label><input id="newUserEmail" type="email" placeholder="name@example.com">
+<label>رمز اولیه</label><input id="newUserPassword" type="password" placeholder="حداقل ۸ نویسه">
+<button class="primary" onclick="createAdminUser()">افزودن کاربر</button>
+</div>
+<button onclick="loadUsers()">به‌روزرسانی فهرست کاربران</button><div id="usersOutput"></div>
+<h3>پرسش‌ها و پیام‌های کاربران</h3>
+<button onclick="loadAdminSupportThreads()">به‌روزرسانی سؤال‌های کاربران</button>
+<div id="adminSupportThreads" class="support-thread-list"></div>
+<div id="adminSupportConversation" class="support-conversation"></div>
+<div id="adminSupportReplyArea" hidden>
+<label>پاسخ مدیر</label><textarea id="adminSupportReply" rows="3" maxlength="5000"></textarea>
+<button class="primary" onclick="sendAdminSupportReply()">ارسال پاسخ به کاربر</button>
+</div>
+
+<h3>تنظیمات عمومی برنامه</h3><label>کلید تنظیمات پویا</label><input id="settingKey" placeholder="public.welcome"><label>مقدار (JSON)</label><textarea id="settingValue" rows="3">"به دنیای فراوانی خوش آمدید"</textarea><button onclick="saveSetting()">ذخیره تنظیمات</button><button class="muted" onclick="logout()">خروج مدیر</button><div id="adminOutput"></div></div></section>
+</main><nav><button onclick="show('home')">⌂ خانه</button><button onclick="show('account')">ورود / حساب</button><button onclick="show('progress')">▦ مسیر</button><button onclick="show('monopoly')">🎲 بازی</button><button onclick="show('settings')">⚙ تنظیمات</button></nav><div id="toast" class="toast"></div><script src="three/three.min.js"></script><script src="three/board3d.js"></script><script src="app.js"></script></body></html>

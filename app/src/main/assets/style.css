@@ -127,7 +127,7 @@ nav button{
  transform-style:preserve-3d;transform-origin:center 50%;
 }
 .board:after{
- content:"دنیای فراوانی\A املاک و سرمایه‌گذاری";
+ content:"فراوانا\A املاک و سرمایه‌گذاری";
  white-space:pre;position:absolute;left:50%;top:50%;
  width:39%;height:39%;display:grid;place-content:center;text-align:center;
  color:#f8e6ae;font-weight:900;font-size:clamp(12px,2.4vw,20px);line-height:2;
@@ -406,3 +406,48 @@ nav button{
 .ai-sources a{color:#075e48;text-decoration:underline;overflow-wrap:anywhere}
 .ai-disclaimer{font-size:11px;color:#7a705d;line-height:1.8}
 #aiSendButton:disabled{opacity:.6}
+
+
+/* FARAVANA PASSWORD VISIBILITY */
+.password-field{
+  position:relative;
+  display:flex;
+  align-items:center;
+  width:100%;
+  direction:rtl;
+  margin:4px 0 10px;
+}
+.password-field input{
+  width:100%;
+  padding-left:54px;
+  padding-right:13px;
+  direction:rtl;
+}
+.password-field .password-toggle{
+  position:absolute;
+  left:6px;
+  top:50%;
+  transform:translateY(-50%);
+  width:42px;
+  height:38px;
+  min-width:42px;
+  padding:4px;
+  margin:0;
+  display:grid;
+  place-items:center;
+  border:1px solid #c9a653;
+  border-radius:10px;
+  background:linear-gradient(145deg,#fff4d2,#e6ce8b);
+  color:#07543c;
+  font-size:21px;
+  line-height:1;
+  box-shadow:0 2px 5px #263e2b20;
+  z-index:2;
+}
+.password-field .password-toggle:active{
+  transform:translateY(-50%);
+}
+.password-field .password-toggle:focus-visible{
+  outline:2px solid #087653;
+  outline-offset:2px;
+}
