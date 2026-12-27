@@ -499,13 +499,8 @@ viewer.appendChild(link);
   }
 }
 
-// Offline Faravana book reader powered by local PDF.js.
-var faravaniBookPdf = null;
-var faravaniBookPage = 1;
-var faravaniBookScale = 1;
-var faravaniBookRenderTask = null;
-var faravaniBookLoading = false;
-var faravaniBookRenderId = 0;
+// Faravana offline Persian text reader.
+var faravaniBookManifest = null;
 
 async function loadFaravaniBookChapters() {
   var holder = document.getElementById('faravaniBookChapters');
@@ -514,16 +509,27 @@ async function loadFaravaniBookChapters() {
   try {
     var response = await fetch('books/think-and-grow-rich/فهرست_فصل‌ها.json');
     if (!response.ok) throw Error('فهرست فصل‌ها بارگذاری نشد.');
-    var data = await response.json();
+    faravaniBookManifest = await response.json();
 
-    holder.innerHTML = '<h4>فهرست فصل‌ها</h4>';
-    data.chapters.forEach(function(chapter, index) {
+    holder.innerHTML = '';
+
+    var introButton = document.createElement('button');
+    introButton.type = 'button';
+    introButton.className = 'book-chapter-button';
+    introButton.textContent = 'مقدمه کتاب';
+    introButton.addEventListener('click', function () {
+      openFaravaniText('مقدمه', 'مقدمه.txt');
+    });
+    holder.appendChild(introButton);
+
+    faravaniBookManifest.chapters.forEach(function (chapter, index) {
       var button = document.createElement('button');
       button.type = 'button';
       button.className = 'book-chapter-button';
       button.textContent = chapter.title;
-      button.addEventListener('click', function() {
-        openFaravaniBook('chapter', chapter.file, chapter.title);
+      button.addEventListener('click', function () {
+        var number = String(index + 1).padStart(2, '0');
+        openFaravaniText(chapter.title, 'فصل-' + number + '.txt');
       });
       holder.appendChild(button);
     });
@@ -532,192 +538,74 @@ async function loadFaravaniBookChapters() {
   }
 }
 
-async function openFaravaniBook(type, file, title) {
-  faravaniBookRenderId++;
-  var viewer = document.getElementById('faravaniPdfViewer');
-  var status = document.getElementById('faravaniPdfStatus');
-  var pages = document.getElementById('faravaniPdfPages');
-  var heading = document.getElementById('faravaniPdfTitle');
+function openFaravaniBookContents() {
+  var library = document.getElementById('offlineBooks');
+  var contents = document.getElementById('faravaniBookContents');
+  var reader = document.getElementById('faravaniBookReader');
 
-  if (!viewer || !status || !pages || !heading) return;
+  if (library) library.hidden = true;
+  if (reader) reader.hidden = true;
+  if (contents) contents.hidden = false;
 
-  if (!window.pdfjsLib) {
-    viewer.hidden = false;
-    status.textContent = 'کتابخانه نمایش PDF بارگذاری نشده است.';
-    return;
-  }
+  if (!faravaniBookManifest) loadFaravaniBookChapters();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
 
-  var base = 'books/think-and-grow-rich/';
-  var path = type === 'full'
-    ? base + 'کتاب_کامل_با_مقدمه.pdf'
-    : type === 'intro'
-      ? base + 'مقدمه_سه_صفحه‌ای.pdf'
-      : base + file;
+function backToFaravaniLibrary() {
+  var library = document.getElementById('offlineBooks');
+  var contents = document.getElementById('faravaniBookContents');
+  var reader = document.getElementById('faravaniBookReader');
 
-  var label = type === 'full'
-    ? 'بیندیشید و ثروتمند شوید؛ کتاب کامل'
-    : type === 'intro'
-      ? 'مقدمه کتاب'
-      : title || 'مطالعه فصل';
+  if (reader) reader.hidden = true;
+  if (contents) contents.hidden = true;
+  if (library) library.hidden = false;
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
 
-  viewer.hidden = false;
-  heading.textContent = label;
-  status.textContent = 'در حال بارگذاری کتاب...';
-  pages.innerHTML = '';
-  viewer.scrollIntoView({ behavior: 'smooth' });
+function backToFaravaniContents() {
+  var contents = document.getElementById('faravaniBookContents');
+  var reader = document.getElementById('faravaniBookReader');
+
+  if (reader) reader.hidden = true;
+  if (contents) contents.hidden = false;
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+async function openFaravaniText(title, file) {
+  var contents = document.getElementById('faravaniBookContents');
+  var reader = document.getElementById('faravaniBookReader');
+  var heading = document.getElementById('faravaniReaderTitle');
+  var status = document.getElementById('faravaniReaderStatus');
+  var article = document.getElementById('faravaniReaderText');
+
+  if (!reader || !heading || !status || !article) return;
+
+  if (contents) contents.hidden = true;
+  reader.hidden = false;
+  heading.textContent = title;
+  status.textContent = 'در حال بارگذاری متن...';
+  article.textContent = '';
+  article.setAttribute('dir', 'rtl');
+  article.setAttribute('lang', 'fa');
+
+  window.scrollTo({ top: 0, behavior: 'smooth' });
 
   try {
-    if (faravaniBookRenderTask) {
-      try { faravaniBookRenderTask.cancel(); } catch (e) {}
-      faravaniBookRenderTask = null;
-    }
-    if (faravaniBookPdf) {
-      try { faravaniBookPdf.destroy(); } catch (e) {}
-      faravaniBookPdf = null;
+    var path = 'books/think-and-grow-rich/متن/' + encodeURIComponent(file);
+    var response = await fetch(path);
+
+    if (!response.ok) {
+      throw Error('فایل متن این بخش پیدا نشد.');
     }
 
-    window.pdfjsLib.GlobalWorkerOptions.workerSrc =
-      new URL('pdfjs/build/pdf.worker.min.js', document.baseURI).toString();
+    var content = await response.text();
+    if (!content.trim()) throw Error('متن این بخش خالی است.');
 
-    var loadingTask = window.pdfjsLib.getDocument({
-      url: encodeURI(path),
-      cMapUrl: new URL('pdfjs/cmaps/', document.baseURI).toString(),
-      cMapPacked: true,
-      standardFontDataUrl: new URL('pdfjs/standard_fonts/', document.baseURI).toString()
-    });
-
-    faravaniBookPdf = await loadingTask.promise;
-    faravaniBookPage = 1;
-    faravaniBookScale = 1;
-    status.textContent = 'کتاب آماده مطالعه است.';
-    await renderFaravaniBookPage();
+    article.textContent = content;
+    status.textContent = 'متن بارگذاری شد. برای بازگشت، دکمه بالای صفحه را لمس کنید.';
   } catch (error) {
-    status.textContent = 'باز کردن PDF ناموفق بود: ' + (error.message || 'خطای ناشناخته');
+    status.textContent = error.message || 'بارگذاری متن با خطا روبه‌رو شد.';
   }
-}
-
-async function renderFaravaniBookPage() {
-  var doc = faravaniBookPdf;
-  if (!doc) return;
-
-  var requestId = ++faravaniBookRenderId;
-
-  if (faravaniBookRenderTask) {
-    try { faravaniBookRenderTask.cancel(); } catch (e) {}
-    faravaniBookRenderTask = null;
-  }
-
-  var status = document.getElementById('faravaniPdfStatus');
-  var pages = document.getElementById('faravaniPdfPages');
-  if (!pages) return;
-
-  faravaniBookLoading = true;
-
-  try {
-    var requestedPage = faravaniBookPage;
-    var page = await doc.getPage(requestedPage);
-
-    if (requestId !== faravaniBookRenderId || doc !== faravaniBookPdf) return;
-
-    var availableWidth = Math.max(260, pages.clientWidth - 16);
-    var initialViewport = page.getViewport({ scale: 1 });
-    var fitScale = availableWidth / initialViewport.width;
-    var scale = Math.max(0.5, Math.min(2.5, fitScale * faravaniBookScale));
-    var viewport = page.getViewport({ scale: scale });
-    var ratio = Math.min(window.devicePixelRatio || 1, 2);
-
-    var canvas = document.createElement('canvas');
-    var context = canvas.getContext('2d');
-    canvas.width = Math.floor(viewport.width * ratio);
-    canvas.height = Math.floor(viewport.height * ratio);
-    canvas.style.width = Math.floor(viewport.width) + 'px';
-    canvas.style.height = Math.floor(viewport.height) + 'px';
-    canvas.style.maxWidth = '100%';
-    canvas.style.display = 'block';
-    canvas.style.margin = '12px auto';
-    canvas.style.background = '#fff';
-    canvas.style.boxShadow = '0 2px 12px #0002';
-
-    if (requestId !== faravaniBookRenderId || doc !== faravaniBookPdf) return;
-
-    pages.innerHTML = '';
-    pages.appendChild(canvas);
-
-    var transform = ratio !== 1 ? [ratio, 0, 0, ratio, 0, 0] : null;
-    var task = page.render({
-      canvasContext: context,
-      viewport: viewport,
-      transform: transform
-    });
-
-    faravaniBookRenderTask = task;
-    await task.promise;
-
-    if (requestId !== faravaniBookRenderId || doc !== faravaniBookPdf) return;
-
-    faravaniBookRenderTask = null;
-
-    var info = document.getElementById('faravaniPdfPageInfo');
-    if (info) {
-      info.textContent = 'صفحه ' + requestedPage + ' از ' + doc.numPages;
-    }
-    if (status) {
-      status.textContent = 'برای ورق زدن از دکمه‌های بالا استفاده کنید.';
-    }
-  } catch (error) {
-    if (
-      requestId === faravaniBookRenderId &&
-      error &&
-      error.name !== 'RenderingCancelledException' &&
-      status
-    ) {
-      status.textContent = 'نمایش صفحه با خطا روبه‌رو شد: ' + error.message;
-    }
-  } finally {
-    if (requestId === faravaniBookRenderId) {
-      faravaniBookLoading = false;
-      faravaniBookRenderTask = null;
-    }
-  }
-}
-
-function faravaniPdfPrev() {
-  if (!faravaniBookPdf || faravaniBookPage <= 1) return;
-  faravaniBookPage--;
-  renderFaravaniBookPage();
-}
-
-function faravaniPdfNext() {
-  if (!faravaniBookPdf || faravaniBookPage >= faravaniBookPdf.numPages) return;
-  faravaniBookPage++;
-  renderFaravaniBookPage();
-}
-
-function faravaniPdfZoomIn() {
-  if (!faravaniBookPdf) return;
-  faravaniBookScale = Math.min(2.5, faravaniBookScale + 0.15);
-  renderFaravaniBookPage();
-}
-
-function faravaniPdfZoomOut() {
-  if (!faravaniBookPdf) return;
-  faravaniBookScale = Math.max(0.6, faravaniBookScale - 0.15);
-  renderFaravaniBookPage();
-}
-
-function closeFaravaniBook() {
-  faravaniBookRenderId++;
-  var viewer = document.getElementById('faravaniPdfViewer');
-  if (faravaniBookRenderTask) {
-    try { faravaniBookRenderTask.cancel(); } catch (e) {}
-    faravaniBookRenderTask = null;
-  }
-  if (faravaniBookPdf) {
-    try { faravaniBookPdf.destroy(); } catch (e) {}
-    faravaniBookPdf = null;
-  }
-  faravaniBookLoading = false;
-  if (viewer) viewer.hidden = true;
 }
 
 document.addEventListener('DOMContentLoaded', loadFaravaniBookChapters);

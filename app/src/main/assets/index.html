@@ -58,32 +58,36 @@
 </div>
 <div class="card"><div id="gameMessage">برای شروع بازی، تاس بیندازید.</div><button class="primary roll-control" id="rollBtn" onclick="rollDice()"><span class="dice-cube" id="diceCube" aria-hidden="true">⚄</span><span>انداختن تاس و حرکت</span></button><div class="gameactions" id="gameActions"></div><button class="muted" onclick="newGame()">شروع بازی جدید</button></div><h3>املاک شما</h3><div id="owned"></div></section>
 
-<section id="library" class="page"><h2>کتابخانه و آموزش‌ها</h2><p>دوره‌ها و فایل‌هایی که مدیر منتشر کرده است در این بخش نمایش داده می‌شوند.</p><button class="primary" onclick="loadPublishedContent()">به‌روزرسانی محتوا</button><div id="adminContentPanel" class="card" hidden><h3>مدیریت محتوای آموزشی ویژه مدیر</h3><h3>انتشار درس متنی</h3><label>عنوان درس</label><input id="textTitle" placeholder="عنوان دوره یا درس"><label>توضیح کوتاه</label><input id="textDescription" placeholder="توضیح درس"><label>متن آموزشی</label><textarea id="textBody" rows="6" placeholder="متن درس را وارد کنید..."></textarea><label>دسته‌بندی</label><select id="textCategory"><option value="course">دوره آموزشی</option><option value="text">مقاله و متن</option></select><button class="primary" onclick="createTextContent()">ذخیره درس متنی</button><h3>بارگذاری فایل آموزشی</h3><label>عنوان فایل</label><input id="fileTitle" placeholder="عنوان دوره یا فایل"><label>توضیح</label><input id="fileDescription" placeholder="توضیح برای کاربران"><label>نوع محتوا</label><select id="fileCategory"><option value="course">دوره آموزشی</option><option value="audio">فایل صوتی</option><option value="video">ویدئو</option><option value="image">تصویر</option><option value="document">فایل متنی یا PDF</option></select><label>انتخاب فایل (حداکثر ۵۰ مگابایت)</label><input id="contentFile" type="file" accept=".txt,.pdf,.doc,.docx,.epub,audio/*,video/*,image/*"><label><input id="publishNow" type="checkbox" checked> پس از بارگذاری برای کاربران منتشر شود</label><button class="primary" onclick="uploadContent()">بارگذاری و ذخیره محتوا</button><h3>مدیریت محتوا</h3><button onclick="loadAdminContent()">به‌روزرسانی فهرست محتوا</button><div id="contentOutput"></div></div><section id="offlineBooks" class="card">
-<h3>کتابخانه اختصاصی فراوانا</h3>
-<div class="offline-book-card">
-<h3>بیندیشید و ثروتمند شوید</h3>
-<p>اثر ناپلئون هیل</p>
-<p>نسخه کامل همراه با مقدمه و ۱۵ فصل مستقل؛ قابل مطالعه بدون اینترنت.</p>
-<button class="primary" onclick="openFaravaniBook('full')">مطالعه کتاب کامل</button>
-<button onclick="openFaravaniBook('intro')">مطالعه مقدمه</button>
-<div id="faravaniBookChapters" class="book-chapter-list">در حال بارگذاری فهرست فصل‌ها...</div>
-</div>
+<section id="library" class="page"><h2>کتابخانه و آموزش‌ها</h2><p>دوره‌ها و فایل‌هایی که مدیر منتشر کرده است در این بخش نمایش داده می‌شوند.</p><button class="primary" onclick="loadPublishedContent()">به‌روزرسانی محتوا</button><div id="adminContentPanel" class="card" hidden><h3>مدیریت محتوای آموزشی ویژه مدیر</h3><h3>انتشار درس متنی</h3><label>عنوان درس</label><input id="textTitle" placeholder="عنوان دوره یا درس"><label>توضیح کوتاه</label><input id="textDescription" placeholder="توضیح درس"><label>متن آموزشی</label><textarea id="textBody" rows="6" placeholder="متن درس را وارد کنید..."></textarea><label>دسته‌بندی</label><select id="textCategory"><option value="course">دوره آموزشی</option><option value="text">مقاله و متن</option></select><button class="primary" onclick="createTextContent()">ذخیره درس متنی</button><h3>بارگذاری فایل آموزشی</h3><label>عنوان فایل</label><input id="fileTitle" placeholder="عنوان دوره یا فایل"><label>توضیح</label><input id="fileDescription" placeholder="توضیح برای کاربران"><label>نوع محتوا</label><select id="fileCategory"><option value="course">دوره آموزشی</option><option value="audio">فایل صوتی</option><option value="video">ویدئو</option><option value="image">تصویر</option><option value="document">فایل متنی یا PDF</option></select><label>انتخاب فایل (حداکثر ۵۰ مگابایت)</label><input id="contentFile" type="file" accept=".txt,.pdf,.doc,.docx,.epub,audio/*,video/*,image/*"><label><input id="publishNow" type="checkbox" checked> پس از بارگذاری برای کاربران منتشر شود</label><button class="primary" onclick="uploadContent()">بارگذاری و ذخیره محتوا</button><h3>مدیریت محتوا</h3><button onclick="loadAdminContent()">به‌روزرسانی فهرست محتوا</button><div id="contentOutput"></div></div><section id="offlineBooks" class="card faravani-library">
+  <h3>کتابخانه اختصاصی فراوانا</h3>
+  <div class="offline-book-card">
+    <img class="faravani-book-cover" src="books/think-and-grow-rich/cover.jpg" alt="جلد کتاب بیندیشید و ثروتمند شوید">
+    <div class="faravani-book-info">
+      <h3>بیندیشید و ثروتمند شوید</h3>
+      <p>اثر ناپلئون هیل</p>
+      <p>نسخه کامل شامل مقدمه و ۱۵ فصل؛ قابل مطالعه بدون اینترنت.</p>
+      <button class="primary" type="button" onclick="openFaravaniBookContents()">مشاهده کتاب و فهرست فصل‌ها</button>
+    </div>
+  </div>
 </section>
-<div id="faravaniPdfViewer" class="card faravani-pdf-viewer" hidden>
-<div class="pdf-viewer-heading">
-<h3 id="faravaniPdfTitle">مطالعه کتاب</h3>
-<button class="muted" onclick="closeFaravaniBook()">بستن کتاب</button>
-</div>
-<div class="pdf-toolbar">
-<button onclick="faravaniPdfPrev()">صفحه قبل</button>
-<span id="faravaniPdfPageInfo">صفحه ۰ از ۰</span>
-<button onclick="faravaniPdfNext()">صفحه بعد</button>
-<button onclick="faravaniPdfZoomOut()">−</button>
-<button onclick="faravaniPdfZoomIn()">+</button>
-</div>
-<div id="faravaniPdfStatus" role="status">برای مطالعه، یک بخش از کتاب را انتخاب کنید.</div>
-<div id="faravaniPdfPages"></div>
-</div>
+
+<section id="faravaniBookContents" class="card faravani-book-contents" hidden>
+  <div class="faravani-reader-heading">
+    <button type="button" class="muted" onclick="backToFaravaniLibrary()">بازگشت به کتابخانه</button>
+    <h3>فهرست کتاب</h3>
+  </div>
+  <div id="faravaniBookChapters" class="book-chapter-list">در حال بارگذاری فهرست فصل‌ها...</div>
+</section>
+
+<section id="faravaniBookReader" class="card faravani-book-reader" hidden>
+  <div class="faravani-reader-heading">
+    <button type="button" class="muted" onclick="backToFaravaniContents()">بازگشت به فهرست فصل‌ها</button>
+    <h3 id="faravaniReaderTitle">مطالعه کتاب</h3>
+  </div>
+  <div id="faravaniReaderStatus" role="status">در حال آماده‌سازی متن...</div>
+  <article id="faravaniReaderText" class="faravani-reader-text" dir="rtl" lang="fa"></article>
+</section>
+
 <div id="publishedContent"><p>برای مشاهده محتوای منتشرشده وارد حساب شوید.</p></div><div id="contentViewer" class="card" hidden></div></section>
 <section id="assistant" class="page">
 <h2>دستیار هوشمند فراوانی</h2>

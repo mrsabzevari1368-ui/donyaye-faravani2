@@ -570,3 +570,130 @@ nav button{
     padding: 8px;
   }
 }
+
+/* Faravana redesigned Persian book library and reader */
+.faravani-library .offline-book-card {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  padding: 18px;
+  border-radius: 16px;
+  background: #fff;
+  border: 1px solid #e8dfc8;
+}
+
+.faravani-book-cover {
+  display: block;
+  width: 180px;
+  max-width: 42%;
+  height: auto;
+  max-height: 270px;
+  object-fit: contain;
+  border-radius: 9px;
+  box-shadow: 0 5px 16px rgba(0,0,0,.18);
+}
+
+.faravani-book-info {
+  flex: 1;
+  min-width: 0;
+  text-align: right;
+}
+
+.faravani-book-info h3 {
+  color: #174b35;
+  line-height: 1.8;
+}
+
+.faravani-book-info p {
+  line-height: 2;
+}
+
+.faravani-book-contents,
+.faravani-book-reader {
+  margin: 14px 0;
+  padding: 16px;
+  border: 1px solid #e3d6b8;
+  border-radius: 15px;
+  background: #fffdf8;
+}
+
+.faravani-reader-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-bottom: 12px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid #e8dfc8;
+}
+
+.faravani-reader-heading h3 {
+  flex: 1;
+  min-width: 130px;
+  margin: 0;
+  color: #174b35;
+  text-align: right;
+}
+
+#faravaniReaderStatus {
+  margin: 10px 0;
+  color: #687568;
+  font-size: 13px;
+  line-height: 1.9;
+  text-align: right;
+}
+
+.faravani-reader-text {
+  direction: rtl;
+  text-align: justify;
+  unicode-bidi: plaintext;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  font-family: Tahoma, "Noto Naskh Arabic", sans-serif;
+  font-size: 18px;
+  line-height: 2.15;
+  color: #242a25;
+  padding: 14px 5px 30px;
+  min-height: 65vh;
+}
+
+@media (max-width: 480px) {
+  .faravani-library .offline-book-card {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+  }
+
+  .faravani-book-cover {
+    width: 210px;
+    max-width: 78%;
+    max-height: 300px;
+  }
+
+  .faravani-book-info {
+    width: 100%;
+    text-align: center;
+  }
+
+  .faravani-book-contents,
+  .faravani-book-reader {
+    padding: 12px;
+  }
+
+  .faravani-reader-text {
+    font-size: 17px;
+    line-height: 2.1;
+    text-align: right;
+    padding: 10px 2px 24px;
+  }
+
+  .faravani-reader-heading {
+    align-items: stretch;
+  }
+
+  .faravani-reader-heading button {
+    width: 100%;
+  }
+}
