@@ -12,6 +12,13 @@ const crypto = require('crypto');
 const nodemailer = require('nodemailer');
 const fs = require('fs');
 const path = require('path');
+const {
+  S3Client,
+  PutObjectCommand,
+  GetObjectCommand,
+  HeadObjectCommand,
+  DeleteObjectCommand
+} = require('@aws-sdk/client-s3');
 
 const required = ['DATABASE_URL', 'JWT_SECRET', 'ADMIN_BOOTSTRAP_KEY'];
 for (const key of required) if (!process.env[key]) throw new Error(`Missing required environment variable: ${key}`);
@@ -24,6 +31,34 @@ const pool = new Pool({
     : { rejectUnauthorized: false }
 });
 
+// Private Supabase Storage connection (S3-compatible).
+const storageEnv = [
+  'SUPABASE_S3_ACCESS_KEY_ID',
+  'SUPABASE_S3_SECRET_ACCESS_KEY',
+  'SUPABASE_S3_ENDPOINT',
+  'SUPABASE_S3_REGION',
+  'SUPABASE_S3_BUCKET'
+];
+
+const missingStorageEnv = storageEnv.filter(key => !process.env[key]);
+if (missingStorageEnv.length) {
+  throw new Error(
+    `Missing Supabase Storage environment variables: ${missingStorageEnv.join(', ')}`
+  );
+}
+
+const s3 = new S3Client({
+  region: process.env.SUPABASE_S3_REGION,
+  endpoint: process.env.SUPABASE_S3_ENDPOINT,
+  forcePathStyle: true,
+  credentials: {
+    accessKeyId: process.env.SUPABASE_S3_ACCESS_KEY_ID,
+    secretAccessKey: process.env.SUPABASE_S3_SECRET_ACCESS_KEY
+  }
+});
+
+const storageBucket = process.env.SUPABASE_S3_BUCKET;
+
 const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
@@ -33,7 +68,8 @@ const origins = (process.env.CORS_ORIGINS || '').split(',').map(x => x.trim()).f
 app.use(cors({
   origin: origins.length ? origins : ['https://appassets.androidplatform.net'],
   methods: ['GET','POST','PUT','PATCH','DELETE'],
-  allowedHeaders: ['Content-Type','Authorization']
+  allowedHeaders: ['Content-Type','Authorization'],
+  exposedHeaders: ['X-Auth-Session-Token']
 }));
 
 app.use(express.json({ limit: '32kb' }));
@@ -90,6 +126,20 @@ async function initDb() {
     attempts INTEGER NOT NULL DEFAULT 0,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   )`);
+
+  await pool.query(`ALTER TABLE users
+    ADD COLUMN IF NOT EXISTS legacy_sessions_migrated BOOLEAN NOT NULL DEFAULT FALSE`);
+
+  await pool.query(`CREATE TABLE IF NOT EXISTS auth_sessions (
+    id BIGSERIAL PRIMARY KEY,
+    user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    token_hash TEXT NOT NULL UNIQUE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    revoked_at TIMESTAMPTZ
+  )`);
+  await pool.query(`CREATE INDEX IF NOT EXISTS auth_sessions_user_active_idx
+    ON auth_sessions(user_id) WHERE revoked_at IS NULL`);
 
   await pool.query(`CREATE TABLE IF NOT EXISTS auth_otp_sessions (
     id BIGSERIAL PRIMARY KEY,
@@ -183,6 +233,114 @@ async function migrateSupportSchema() {
 }
 
 
+async function migrateAbundanceGameSchema() {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    // Each attempt is retained as history; only one attempt may be active per user.
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS abundance_game_sessions (
+        id BIGSERIAL PRIMARY KEY,
+        user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        status TEXT NOT NULL DEFAULT 'active'
+          CHECK (status IN ('active','completed','failed')),
+        duration_days INTEGER NOT NULL
+          CHECK (duration_days IN (30,60,90,100)),
+        base_amount NUMERIC(30,0) NOT NULL CHECK (base_amount > 0),
+        currency TEXT NOT NULL DEFAULT 'IRT'
+          CHECK (currency = 'IRT'),
+        timezone TEXT NOT NULL DEFAULT 'Asia/Tehran'
+          CHECK (timezone = 'Asia/Tehran'),
+        current_day INTEGER NOT NULL DEFAULT 1
+          CHECK (current_day BETWEEN 1 AND duration_days),
+        started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        started_local_date DATE NOT NULL,
+        last_settled_local_date DATE,
+        failed_at TIMESTAMPTZ,
+        completed_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+
+    await client.query(`
+      CREATE UNIQUE INDEX IF NOT EXISTS abundance_one_active_session_per_user
+      ON abundance_game_sessions(user_id)
+      WHERE status = 'active'
+    `);
+    await client.query(`
+      CREATE INDEX IF NOT EXISTS abundance_sessions_user_history_idx
+      ON abundance_game_sessions(user_id, created_at DESC)
+    `);
+
+    // One immutable daily allocation per game day. Amounts are integer minor units
+    // in the selected app currency (Toman for IRT), never carried to another day.
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS abundance_game_days (
+        id BIGSERIAL PRIMARY KEY,
+        session_id BIGINT NOT NULL
+          REFERENCES abundance_game_sessions(id) ON DELETE CASCADE,
+        day_number INTEGER NOT NULL CHECK (day_number BETWEEN 1 AND 100),
+        local_date DATE NOT NULL,
+        allocated_amount NUMERIC(30,0) NOT NULL CHECK (allocated_amount > 0),
+        spent_amount NUMERIC(30,0) NOT NULL DEFAULT 0
+          CHECK (spent_amount >= 0 AND spent_amount <= allocated_amount),
+        status TEXT NOT NULL DEFAULT 'open'
+          CHECK (status IN ('open','completed','failed')),
+        credited_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        settled_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        UNIQUE(session_id, day_number),
+        UNIQUE(session_id, local_date)
+      )
+    `);
+    await client.query(`
+      CREATE INDEX IF NOT EXISTS abundance_days_session_date_idx
+      ON abundance_game_days(session_id, local_date)
+    `);
+
+    // Idempotent ledger entries make retries safe and preserve an audit trail.
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS abundance_game_ledger (
+        id BIGSERIAL PRIMARY KEY,
+        user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        session_id BIGINT NOT NULL
+          REFERENCES abundance_game_sessions(id) ON DELETE CASCADE,
+        day_id BIGINT NOT NULL
+          REFERENCES abundance_game_days(id) ON DELETE CASCADE,
+        entry_type TEXT NOT NULL CHECK (entry_type IN ('daily_credit','spend')),
+        amount NUMERIC(30,0) NOT NULL CHECK (amount > 0),
+        idempotency_key TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        UNIQUE(session_id, idempotency_key)
+      )
+    `);
+    await client.query(`
+      CREATE UNIQUE INDEX IF NOT EXISTS abundance_one_credit_per_day
+      ON abundance_game_ledger(day_id)
+      WHERE entry_type = 'daily_credit'
+    `);
+    await client.query(`
+      CREATE INDEX IF NOT EXISTS abundance_ledger_user_history_idx
+      ON abundance_game_ledger(user_id, created_at DESC)
+    `);
+    await client.query(`
+      CREATE INDEX IF NOT EXISTS abundance_ledger_day_idx
+      ON abundance_game_ledger(day_id, created_at)
+    `);
+
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 async function migrateAiSchema() {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS ai_conversations (
@@ -217,42 +375,83 @@ async function migrateAiSchema() {
   `);
 }
 
-function signToken(user) {
-  return jwt.sign(
-    { sub: String(user.id), role: user.role },
-    process.env.JWT_SECRET,
-    { expiresIn: '7d', issuer: 'donyae-faravani' }
+function hashSessionToken(token) {
+  return crypto.createHash('sha256').update(String(token)).digest('hex');
+}
+
+async function createSession(user) {
+  const token = crypto.randomBytes(32).toString('base64url');
+  await pool.query(
+    'UPDATE users SET legacy_sessions_migrated=TRUE WHERE id=$1',
+    [user.id]
   );
+  await pool.query(
+    'INSERT INTO auth_sessions(user_id,token_hash) VALUES($1,$2)',
+    [user.id, hashSessionToken(token)]
+  );
+  return token;
 }
 
 async function requireAuth(req, res, next) {
   try {
     const h = req.headers.authorization || '';
-
     if (!h.startsWith('Bearer ')) {
       return res.status(401).json({ error: 'ابتدا وارد حساب شوید.' });
     }
 
-    const payload = jwt.verify(
-      h.slice(7),
-      process.env.JWT_SECRET,
-      { issuer: 'donyae-faravani' }
+    const token = h.slice(7).trim();
+    if (!token || token.length > 256) {
+      return res.status(401).json({ error: 'نشست نامعتبر است.' });
+    }
+
+    let r = await pool.query(
+      `SELECT u.id,u.email,u.username,u.display_name,u.role,u.disabled,
+              s.id AS session_id
+       FROM auth_sessions s
+       JOIN users u ON u.id=s.user_id
+       WHERE s.token_hash=$1 AND s.revoked_at IS NULL AND u.disabled=FALSE`,
+      [hashSessionToken(token)]
     );
 
-    const r = await pool.query(
-      'SELECT id,email,username,display_name,role,disabled FROM users WHERE id=$1',
-      [payload.sub]
-    );
+    // One-time seamless upgrade for still-valid 7-day JWTs from the previous app.
+    if (!r.rowCount && token.split('.').length === 3) {
+      let legacy;
+      try {
+        legacy = jwt.verify(token, process.env.JWT_SECRET, { issuer: 'donyae-faravani' });
+      } catch (_) {
+        return res.status(401).json({ error: 'نشست نامعتبر یا منقضی شده است.' });
+      }
+      const userResult = await pool.query(
+        `UPDATE users
+         SET legacy_sessions_migrated=TRUE
+         WHERE id=$1 AND disabled=FALSE AND legacy_sessions_migrated=FALSE
+         RETURNING id,email,username,display_name,role,disabled`,
+        [legacy.sub]
+      );
+      if (!userResult.rowCount) {
+        return res.status(401).json({ error: 'نشست قدیمی قبلاً جایگزین شده است؛ لطفاً دوباره وارد شوید.' });
+      }
+      const replacementToken = await createSession(userResult.rows[0]);
+      const sessionResult = await pool.query(
+        'SELECT id FROM auth_sessions WHERE token_hash=$1',
+        [hashSessionToken(replacementToken)]
+      );
+      res.set('X-Auth-Session-Token', replacementToken);
+      r = { rows: [{ ...userResult.rows[0], session_id: sessionResult.rows[0].id }], rowCount: 1 };
+    }
 
-    if (!r.rowCount || r.rows[0].disabled) {
-      return res.status(401).json({ error: 'حساب معتبر نیست.' });
+    if (!r.rowCount) {
+      return res.status(401).json({ error: 'نشست نامعتبر یا لغو شده است.' });
     }
 
     req.user = r.rows[0];
-    next();
-
-  } catch (_) {
-    return res.status(401).json({ error: 'نشست نامعتبر یا منقضی شده است.' });
+    req.authSessionId = r.rows[0].session_id;
+    pool.query('UPDATE auth_sessions SET last_seen_at=NOW() WHERE id=$1', [req.authSessionId])
+      .catch(() => {});
+    return next();
+  } catch (e) {
+    console.error('Auth session validation:', e);
+    return res.status(503).json({ error: 'فعلاً امکان بررسی نشست وجود ندارد؛ اتصال اینترنت را بررسی کنید.' });
   }
 }
 
@@ -283,6 +482,19 @@ app.get('/api/auth/me', requireAuth, (req, res) => {
   });
 });
 
+app.post('/api/auth/logout', requireAuth, async (req, res) => {
+  try {
+    await pool.query(
+      'UPDATE auth_sessions SET revoked_at=NOW() WHERE id=$1 AND revoked_at IS NULL',
+      [req.authSessionId]
+    );
+    return res.json({ ok: true });
+  } catch (e) {
+    console.error('Manual logout:', e);
+    return res.status(500).json({ error: 'خروج از حساب انجام نشد.' });
+  }
+});
+
 app.get('/health', (req, res) => {
   res.json({ status: 'ok', service: 'donyae-faravani-api' });
 });
@@ -308,7 +520,7 @@ app.post('/api/auth/register', authLimiter, async (req, res) => {
 
     res.status(201).json({
       data: {
-        token: signToken(u),
+        token: await createSession(u),
         id: u.id,
         name: u.display_name,
         display_name: u.display_name,
@@ -342,7 +554,7 @@ app.post('/api/auth/login', authLimiter, async (req, res) => {
 
     res.json({
       data: {
-        token: signToken(u),
+        token: await createSession(u),
         id: u.id,
         name: u.display_name,
         display_name: u.display_name,
@@ -379,7 +591,7 @@ app.post('/api/auth/set-password', authLimiter, requireAuth, async (req, res) =>
     );
     const u = updated.rows[0];
     return res.json({ data: {
-      token: signToken(u), id: u.id, role: u.role,
+      token: await createSession(u), id: u.id, role: u.role,
       name: u.display_name, display_name: u.display_name,
       username: u.username || '', email: u.email || '',
       phone: u.phone || ''
@@ -708,7 +920,7 @@ app.post('/api/auth/verify-otp', authLimiter, async (req, res) => {
 
     return res.json({
       data: {
-        token: signToken(u),
+        token: await createSession(u),
         id: u.id,
         name: u.display_name,
         role: u.role,
@@ -926,10 +1138,14 @@ app.post('/api/auth/reset-password', authLimiter, async (req, res) => {
         await client.query('ROLLBACK');
         return res.status(404).json({ error: 'حساب پیدا نشد یا غیرفعال است.' });
       }
+      await client.query(
+        'UPDATE auth_sessions SET revoked_at=NOW() WHERE user_id=$1 AND revoked_at IS NULL',
+        [payload.sub]
+      );
       await client.query('COMMIT');
       const user = updated.rows[0];
       return res.json({ data: {
-        token: signToken(user), id: user.id, role: user.role,
+        token: await createSession(user), id: user.id, role: user.role,
         name: user.display_name, display_name: user.display_name,
         email: user.email || '', phone: user.phone || '',
         username: user.username || ''
@@ -1058,11 +1274,39 @@ app.patch('/api/admin/users/:id', requireAuth, requireAdmin, async (req, res) =>
       [id, name, typeof disabled === 'boolean' ? disabled : null]
     );
 
+    if (disabled === true) {
+      await pool.query(
+        'UPDATE auth_sessions SET revoked_at=NOW() WHERE user_id=$1 AND revoked_at IS NULL',
+        [id]
+      );
+    }
+
     res.json({ data: r.rows[0] });
 
   } catch (e) {
     console.error(e);
     res.status(500).json({ error: 'ویرایش کاربر انجام نشد.' });
+  }
+});
+
+app.post('/api/admin/users/:id/logout', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isSafeInteger(id) || id < 1) {
+      return res.status(400).json({ error: 'شناسه کاربر نامعتبر است.' });
+    }
+    const user = await pool.query('SELECT id,role FROM users WHERE id=$1', [id]);
+    if (!user.rowCount || user.rows[0].role !== 'user') {
+      return res.status(404).json({ error: 'کاربر عادی پیدا نشد.' });
+    }
+    const result = await pool.query(
+      'UPDATE auth_sessions SET revoked_at=NOW() WHERE user_id=$1 AND revoked_at IS NULL',
+      [id]
+    );
+    return res.json({ ok: true, revokedSessions: result.rowCount });
+  } catch (e) {
+    console.error('Admin forced logout:', e);
+    return res.status(500).json({ error: 'لغو نشست‌های کاربر انجام نشد.' });
   }
 });
 
@@ -1654,14 +1898,11 @@ app.post('/api/support/threads/:id/messages', requireAuth, async (req, res) => {
 const uploadDir = path.join(__dirname, 'uploads');
 fs.mkdirSync(uploadDir, { recursive: true });
 
-const storage = multer.diskStorage({
-  destination: uploadDir,
-  filename: (req, file, cb) => cb(null, crypto.randomUUID())
-});
-
+// New uploads are temporarily held in memory and then sent to private Supabase Storage.
+// Existing local files remain available for backward compatibility.
 const upload = multer({
-  storage,
-  limits: { fileSize: 100 * 1024 * 1024 },
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 50 * 1024 * 1024 },
   fileFilter: (req, file, cb) => {
     const ext = path.extname(file.originalname || '').toLowerCase();
     const mediaTypes = {
@@ -1682,18 +1923,47 @@ const upload = multer({
 });
 
 function contentFields(row){return {id:row.id,title:row.title||row.original_name,original_name:row.original_name,description:row.description||'',category:row.category||'general',mime_type:row.mime_type,size_bytes:Number(row.size_bytes||0),published:!!row.published,body_text:row.body_text||null,created_at:row.created_at,updated_at:row.updated_at};}
+
 app.post('/api/admin/content', requireAuth, requireAdmin, (req,res)=>upload.single('file')(req,res,async err=>{
   if(err)return res.status(400).json({error:err.message||'بارگذاری فایل ناموفق بود.'});
   if(!req.file)return res.status(400).json({error:'فایلی ارسال نشده است.'});
-  try{
-    const id=crypto.randomUUID(), original=path.basename(req.file.originalname).slice(0,180);
-    const title=String(req.body.title||original).trim().slice(0,180)||original;
-    const description=String(req.body.description||'').trim().slice(0,2000);
-    const category=String(req.body.category||'general').trim().slice(0,40)||'general';
-    const published=String(req.body.published||'false')==='true';
-    const r=await pool.query('INSERT INTO content(id,original_name,stored_name,mime_type,size_bytes,uploaded_by,title,description,category,published) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *',[id,original,req.file.filename,req.file.mimetype,req.file.size,req.user.id,title,description,category,published]);
+
+  const id = crypto.randomUUID();
+  const storageKey = `supabase/${id}`;
+  let objectUploaded = false;
+
+  try {
+    const original = path.basename(req.file.originalname).slice(0,180);
+    const title = String(req.body.title||original).trim().slice(0,180)||original;
+    const description = String(req.body.description||'').trim().slice(0,2000);
+    const category = String(req.body.category||'general').trim().slice(0,40)||'general';
+    const published = String(req.body.published||'false')==='true';
+
+    await s3.send(new PutObjectCommand({
+      Bucket: storageBucket,
+      Key: storageKey,
+      Body: req.file.buffer,
+      ContentType: req.file.mimetype
+    }));
+    objectUploaded = true;
+
+    const r = await pool.query(
+      'INSERT INTO content(id,original_name,stored_name,mime_type,size_bytes,uploaded_by,title,description,category,published) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *',
+      [id,original,storageKey,req.file.mimetype,req.file.size,req.user.id,title,description,category,published]
+    );
+
     res.status(201).json({data:contentFields(r.rows[0])});
-  }catch(e){fs.unlink(req.file.path,()=>{});console.error(e);res.status(500).json({error:'ثبت اطلاعات فایل ناموفق بود.'});}
+  } catch(e) {
+    if (objectUploaded) {
+      try {
+        await s3.send(new DeleteObjectCommand({Bucket:storageBucket,Key:storageKey}));
+      } catch(cleanupError) {
+        console.error('Supabase upload cleanup failed:',cleanupError);
+      }
+    }
+    console.error('Supabase content upload failed:',e);
+    res.status(500).json({error:'بارگذاری یا ثبت اطلاعات فایل ناموفق بود.'});
+  }
 }));
 // Admin can also publish text-only lessons without uploading a file.
 app.post('/api/admin/content/text', requireAuth, requireAdmin, async (req,res)=>{
@@ -1723,8 +1993,32 @@ app.patch('/api/admin/content/:id', requireAuth, requireAdmin, async (req,res)=>
   }catch(e){console.error(e);res.status(500).json({error:'ویرایش محتوا انجام نشد.'});}
 });
 app.delete('/api/admin/content/:id', requireAuth, requireAdmin, async (req,res)=>{
-  try{const r=await pool.query('DELETE FROM content WHERE id=$1 RETURNING stored_name',[req.params.id]);if(!r.rowCount)return res.status(404).json({error:'محتوا پیدا نشد.'});if(r.rows[0].stored_name)fs.unlink(path.join(uploadDir,r.rows[0].stored_name),()=>{});res.json({ok:true});}
-  catch(e){console.error(e);res.status(500).json({error:'حذف محتوا انجام نشد.'});}
+  try {
+    const found = await pool.query(
+      'SELECT stored_name FROM content WHERE id=$1',
+      [req.params.id]
+    );
+    if (!found.rowCount) return res.status(404).json({error:'محتوا پیدا نشد.'});
+
+    const storedName = found.rows[0].stored_name;
+
+    if (storedName && storedName.startsWith('supabase/')) {
+      await s3.send(new DeleteObjectCommand({
+        Bucket: storageBucket,
+        Key: storedName
+      }));
+    } else if (storedName) {
+      await fs.promises.unlink(path.join(uploadDir,storedName)).catch(err=>{
+        if (err.code !== 'ENOENT') throw err;
+      });
+    }
+
+    await pool.query('DELETE FROM content WHERE id=$1',[req.params.id]);
+    res.json({ok:true});
+  } catch(e) {
+    console.error('Content deletion failed:',e);
+    res.status(500).json({error:'حذف محتوا انجام نشد.'});
+  }
 });
 // Regular users receive only published lessons. Drafts are invisible at the API layer.
 app.get('/api/content', requireAuth, async (req,res)=>{
@@ -1803,9 +2097,25 @@ app.get('/api/content/:id/stream', async (req, res) => {
       return res.status(400).json({error:'نوع فایل قابل پخش نیست.'});
     }
 
-    const file = path.join(uploadDir,f.stored_name);
-    const stat = await fs.promises.stat(file);
-    if (!stat.isFile()) return res.status(404).json({error:'فایل پیدا نشد.'});
+    const isSupabase = f.stored_name.startsWith('supabase/');
+    let totalSize;
+
+    if (isSupabase) {
+      const head = await s3.send(new HeadObjectCommand({
+        Bucket: storageBucket,
+        Key: f.stored_name
+      }));
+      totalSize = Number(head.ContentLength);
+    } else {
+      const file = path.join(uploadDir,f.stored_name);
+      const stat = await fs.promises.stat(file);
+      if (!stat.isFile()) return res.status(404).json({error:'فایل پیدا نشد.'});
+      totalSize = stat.size;
+    }
+
+    if (!Number.isSafeInteger(totalSize) || totalSize < 0) {
+      return res.status(404).json({error:'اندازه فایل معتبر نیست.'});
+    }
 
     res.setHeader('Content-Type',mime);
     res.setHeader('Accept-Ranges','bytes');
@@ -1817,61 +2127,76 @@ app.get('/api/content/:id/stream', async (req, res) => {
     );
 
     const range = req.headers.range;
-    if (!range) {
-      res.setHeader('Content-Length',stat.size);
-      const fullStream = fs.createReadStream(file);
-      fullStream.on('error',err=>{
-        console.error('Media stream error:',err);
-        if (!res.headersSent) res.status(500).end();
-        else res.destroy(err);
-      });
-      return fullStream.pipe(res);
-    }
+    let start = 0;
+    let end = totalSize - 1;
+    let partial = false;
 
-    const match = /^bytes=(\d*)-(\d*)$/.exec(range);
-    if (!match || (!match[1] && !match[2])) {
-      res.setHeader('Content-Range',`bytes */${stat.size}`);
-      return res.status(416).end();
-    }
-
-    let start;
-    let end;
-    if (!match[1]) {
-      const suffix = Number(match[2]);
-      if (!Number.isSafeInteger(suffix) || suffix <= 0) {
-        res.setHeader('Content-Range',`bytes */${stat.size}`);
+    if (range) {
+      const match = /^bytes=(\d*)-(\d*)$/.exec(range);
+      if (!match || (!match[1] && !match[2])) {
+        res.setHeader('Content-Range',`bytes */${totalSize}`);
         return res.status(416).end();
       }
-      start = Math.max(stat.size - suffix,0);
-      end = stat.size - 1;
+
+      if (!match[1]) {
+        const suffix = Number(match[2]);
+        if (!Number.isSafeInteger(suffix) || suffix <= 0) {
+          res.setHeader('Content-Range',`bytes */${totalSize}`);
+          return res.status(416).end();
+        }
+        start = Math.max(totalSize - suffix,0);
+      } else {
+        start = Number(match[1]);
+        end = match[2] ? Number(match[2]) : totalSize - 1;
+      }
+
+      end = Math.min(end,totalSize - 1);
+
+      if (
+        !Number.isSafeInteger(start) ||
+        !Number.isSafeInteger(end) ||
+        start < 0 ||
+        start >= totalSize ||
+        end < start
+      ) {
+        res.setHeader('Content-Range',`bytes */${totalSize}`);
+        return res.status(416).end();
+      }
+
+      partial = true;
+    }
+
+    let source;
+    if (isSupabase) {
+      const command = new GetObjectCommand({
+        Bucket: storageBucket,
+        Key: f.stored_name,
+        ...(partial ? {Range:`bytes=${start}-${end}`} : {})
+      });
+      const object = await s3.send(command);
+      source = object.Body;
     } else {
-      start = Number(match[1]);
-      end = match[2] ? Number(match[2]) : stat.size - 1;
+      const file = path.join(uploadDir,f.stored_name);
+      source = partial
+        ? fs.createReadStream(file,{start,end})
+        : fs.createReadStream(file);
     }
 
-    end = Math.min(end,stat.size - 1);
-    if (
-      !Number.isSafeInteger(start) ||
-      !Number.isSafeInteger(end) ||
-      start < 0 ||
-      start >= stat.size ||
-      end < start
-    ) {
-      res.setHeader('Content-Range',`bytes */${stat.size}`);
-      return res.status(416).end();
+    if (partial) {
+      res.status(206);
+      res.setHeader('Content-Range',`bytes ${start}-${end}/${totalSize}`);
+      res.setHeader('Content-Length',end - start + 1);
+    } else {
+      res.setHeader('Content-Length',totalSize);
     }
 
-    res.status(206);
-    res.setHeader('Content-Range',`bytes ${start}-${end}/${stat.size}`);
-    res.setHeader('Content-Length',end - start + 1);
-
-    const partialStream = fs.createReadStream(file,{start,end});
-    partialStream.on('error',err=>{
-      console.error('Partial media stream error:',err);
+    source.on('error',err=>{
+      console.error('Media stream error:',err);
       if (!res.headersSent) res.status(500).end();
       else res.destroy(err);
     });
-    return partialStream.pipe(res);
+
+    return source.pipe(res);
   } catch (e) {
     if (e.name === 'JsonWebTokenError' || e.name === 'TokenExpiredError') {
       return res.status(401).json({error:'نشانی پخش نامعتبر یا منقضی شده است.'});
@@ -1884,13 +2209,79 @@ app.get('/api/content/:id/stream', async (req, res) => {
 
 
 app.get('/api/content/:id/download', requireAuth, async (req,res)=>{
-  try{
-    const r=await pool.query("SELECT * FROM content WHERE id=$1 AND (published=TRUE OR $2='admin')",[req.params.id,req.user.role]);
-    if(!r.rowCount)return res.status(404).json({error:'محتوا پیدا نشد.'});const f=r.rows[0];
-    if(!f.stored_name)return res.status(400).json({error:'این درس متنی است و فایل جداگانه ندارد.'});
-    const file=path.join(uploadDir,f.stored_name);if(!fs.existsSync(file))return res.status(404).json({error:'فایل روی سرور موجود نیست.'});
-    res.setHeader('Content-Type',f.mime_type);res.setHeader('Content-Disposition',`inline; filename*=UTF-8''${encodeURIComponent(f.original_name)}`);fs.createReadStream(file).pipe(res);
-  }catch(e){res.status(400).json({error:'شناسه محتوا نامعتبر است.'});}
+  try {
+    const r = await pool.query(
+      "SELECT * FROM content WHERE id=$1 AND (published=TRUE OR $2='admin')",
+      [req.params.id,req.user.role]
+    );
+
+    if (!r.rowCount) {
+      return res.status(404).json({error:'محتوا پیدا نشد.'});
+    }
+
+    const f = r.rows[0];
+
+    if (!f.stored_name) {
+      return res.status(400).json({error:'این درس متنی است و فایل جداگانه ندارد.'});
+    }
+
+    res.setHeader('Content-Type',f.mime_type || 'application/octet-stream');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename*=UTF-8''${encodeURIComponent(f.original_name || 'download')}`
+    );
+    res.setHeader('Cache-Control','private, no-store');
+    res.setHeader('X-Content-Type-Options','nosniff');
+
+    if (f.stored_name.startsWith('supabase/')) {
+      const object = await s3.send(new GetObjectCommand({
+        Bucket: storageBucket,
+        Key: f.stored_name
+      }));
+
+      if (object.ContentLength !== undefined) {
+        res.setHeader('Content-Length',object.ContentLength);
+      }
+
+      if (!object.Body) {
+        return res.status(404).json({error:'فایل در فضای ذخیره‌سازی پیدا نشد.'});
+      }
+
+      object.Body.on('error',err=>{
+        console.error('Supabase download stream error:',err);
+        if (!res.headersSent) res.status(500).end();
+        else res.destroy(err);
+      });
+
+      return object.Body.pipe(res);
+    }
+
+    const file = path.join(uploadDir,f.stored_name);
+
+    try {
+      await fs.promises.access(file);
+    } catch {
+      return res.status(404).json({error:'فایل روی سرور موجود نیست.'});
+    }
+
+    const stat = await fs.promises.stat(file);
+    res.setHeader('Content-Length',stat.size);
+
+    const source = fs.createReadStream(file);
+    source.on('error',err=>{
+      console.error('Local download stream error:',err);
+      if (!res.headersSent) res.status(500).end();
+      else res.destroy(err);
+    });
+
+    return source.pipe(res);
+  } catch(e) {
+    console.error('Content download failed:',e);
+    if (!res.headersSent) {
+      return res.status(500).json({error:'دانلود فایل انجام نشد.'});
+    }
+    return res.destroy(e);
+  }
 });
 app.use((err, req, res, next) => {
   console.error(err);
@@ -1904,6 +2295,7 @@ initDb()
     await migrateContentSchema();
     await migrateSupportSchema();
     await migrateAiSchema();
+    await migrateAbundanceGameSchema();
     app.listen(port, () => {
       console.log(`Donyae Faravani API listening on ${port}`);
     });
