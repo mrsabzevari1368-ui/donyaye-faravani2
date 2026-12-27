@@ -72,7 +72,7 @@ app.use(cors({
   exposedHeaders: ['X-Auth-Session-Token']
 }));
 
-app.use(express.json({ limit: '32kb' }));
+app.use(express.json({ limit: '2mb' }));
 app.use('/api/', rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 180,
@@ -196,6 +196,24 @@ async function migrateContentSchema() {
   await pool.query("UPDATE content SET title=COALESCE(title,original_name), category=COALESCE(category,'general')");
 }
 
+
+async function migrateBookLibrarySchema() {
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS book_chapters (
+      id UUID PRIMARY KEY,
+      book_id TEXT NOT NULL,
+      chapter_number INTEGER NOT NULL CHECK (chapter_number BETWEEN 0 AND 1000),
+      title TEXT NOT NULL,
+      body_text TEXT NOT NULL DEFAULT '',
+      published BOOLEAN NOT NULL DEFAULT FALSE,
+      updated_by BIGINT REFERENCES users(id),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      UNIQUE(book_id, chapter_number)
+    )
+  `);
+  await pool.query('CREATE INDEX IF NOT EXISTS book_chapters_public_idx ON book_chapters(book_id, published, chapter_number)');
+}
 
 async function migrateSupportSchema() {
   await pool.query(`
@@ -2026,6 +2044,68 @@ app.get('/api/content', requireAuth, async (req,res)=>{
 });
 
 // لینک کوتاه‌مدت مخصوص پخش صوت و ویدئو
+// Online book library: chapter 0 is the introduction.
+app.get('/api/books/:bookId/chapters', requireAuth, async (req, res) => {
+  try {
+    const bookId = String(req.params.bookId || '').trim();
+    if (!/^[a-z0-9_-]{1,80}$/i.test(bookId)) return res.status(400).json({error:'شناسه کتاب نامعتبر است.'});
+    const admin = req.user.role === 'admin';
+    const r = await pool.query(
+      'SELECT chapter_number,title,published,updated_at FROM book_chapters WHERE book_id=$1 AND ($2=TRUE OR published=TRUE) ORDER BY chapter_number',
+      [bookId, admin]
+    );
+    res.json({data:r.rows});
+  } catch(e) {
+    console.error('Book chapter list failed:',e);
+    res.status(500).json({error:'دریافت فهرست کتاب انجام نشد.'});
+  }
+});
+
+app.get('/api/books/:bookId/chapters/:chapterNumber', requireAuth, async (req, res) => {
+  try {
+    const bookId = String(req.params.bookId || '').trim();
+    const number = Number(req.params.chapterNumber);
+    if (!/^[a-z0-9_-]{1,80}$/i.test(bookId) || !Number.isInteger(number) || number < 0 || number > 1000)
+      return res.status(400).json({error:'مشخصات فصل نامعتبر است.'});
+    const r = await pool.query(
+      'SELECT chapter_number,title,body_text,published,updated_at FROM book_chapters WHERE book_id=$1 AND chapter_number=$2 AND (published=TRUE OR $3=TRUE)',
+      [bookId, number, req.user.role === 'admin']
+    );
+    if (!r.rowCount) return res.status(404).json({error:'این بخش منتشر نشده یا وجود ندارد.'});
+    res.json({data:r.rows[0]});
+  } catch(e) {
+    console.error('Book chapter read failed:',e);
+    res.status(500).json({error:'دریافت متن فصل انجام نشد.'});
+  }
+});
+
+app.put('/api/admin/books/:bookId/chapters/:chapterNumber', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const bookId = String(req.params.bookId || '').trim();
+    const number = Number(req.params.chapterNumber);
+    const title = String(req.body.title || '').trim().slice(0,180);
+    const body = typeof req.body.body_text === 'string' ? req.body.body_text : '';
+    const published = typeof req.body.published === 'boolean' ? req.body.published : false;
+    if (!/^[a-z0-9_-]{1,80}$/i.test(bookId) || !Number.isInteger(number) || number < 0 || number > 1000)
+      return res.status(400).json({error:'شناسه کتاب یا شماره فصل نامعتبر است.'});
+    if (!title || !body.trim() || body.length > 100000)
+      return res.status(400).json({error:'عنوان و متن فصل لازم است؛ حداکثر متن ۱۰۰ هزار نویسه است.'});
+    const r = await pool.query(
+      `INSERT INTO book_chapters(id,book_id,chapter_number,title,body_text,published,updated_by)
+       VALUES($1,$2,$3,$4,$5,$6,$7)
+       ON CONFLICT(book_id,chapter_number) DO UPDATE SET
+       title=EXCLUDED.title,body_text=EXCLUDED.body_text,published=EXCLUDED.published,
+       updated_by=EXCLUDED.updated_by,updated_at=NOW()
+       RETURNING chapter_number,title,published,updated_at`,
+      [crypto.randomUUID(),bookId,number,title,body,published,req.user.id]
+    );
+    res.json({data:r.rows[0]});
+  } catch(e) {
+    console.error('Book chapter save failed:',e);
+    res.status(500).json({error:'ذخیره فصل انجام نشد.'});
+  }
+});
+
 app.get('/api/content/:id/stream-url', requireAuth, async (req, res) => {
   try {
     const r = await pool.query(
@@ -2293,6 +2373,7 @@ const port = Number(process.env.PORT || 8080);
 initDb()
   .then(async () => {
     await migrateContentSchema();
+    await migrateBookLibrarySchema();
     await migrateSupportSchema();
     await migrateAiSchema();
     await migrateAbundanceGameSchema();

@@ -9,3 +9,7 @@ server/server.js.backup-mail
 *.p12
 key.properties
 keystore.properties
+
+.gradle/
+*.backup
+*.before-*

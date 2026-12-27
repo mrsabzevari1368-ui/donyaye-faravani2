@@ -499,116 +499,239 @@ viewer.appendChild(link);
   }
 }
 
-// Faravana offline Persian text reader.
+// Faravana online-first book reader with offline cache.
 var faravaniBookManifest = null;
+var faravaniBookId = 'think-and-grow-rich';
+var faravaniBookCachePrefix = 'df_book_' + faravaniBookId + '_';
 
+function faravaniChapterFile(number) {
+  return number === 0 ? 'مقدمه.txt' : 'فصل-' + String(number).padStart(2,'0') + '.txt';
+}
+async function faravaniLocalText(number) {
+  var response = await fetch('books/' + faravaniBookId + '/متن/' + encodeURIComponent(faravaniChapterFile(number)));
+  if (!response.ok) throw Error('متن این بخش در نسخه آفلاین پیدا نشد.');
+  return await response.text();
+}
+function faravaniCacheText(number,text) {
+  try { localStorage.setItem(faravaniBookCachePrefix + number, text); } catch(e) { console.warn('Book cache unavailable:',e); }
+}
+function faravaniReadCache(number) {
+  try { return localStorage.getItem(faravaniBookCachePrefix + number) || ''; } catch(e) { return ''; }
+}
 async function loadFaravaniBookChapters() {
-  var holder = document.getElementById('faravaniBookChapters');
-  if (!holder) return;
-
+  var holder=document.getElementById('faravaniBookChapters');
+  if(!holder)return;
   try {
-    var response = await fetch('books/think-and-grow-rich/فهرست_فصل‌ها.json');
-    if (!response.ok) throw Error('فهرست فصل‌ها بارگذاری نشد.');
-    faravaniBookManifest = await response.json();
-
-    holder.innerHTML = '';
-
-    var introButton = document.createElement('button');
-    introButton.type = 'button';
-    introButton.className = 'book-chapter-button';
-    introButton.textContent = 'مقدمه کتاب';
-    introButton.addEventListener('click', function () {
-      openFaravaniText('مقدمه', 'مقدمه.txt');
-    });
-    holder.appendChild(introButton);
-
-    faravaniBookManifest.chapters.forEach(function (chapter, index) {
-      var button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'book-chapter-button';
-      button.textContent = chapter.title;
-      button.addEventListener('click', function () {
-        var number = String(index + 1).padStart(2, '0');
-        openFaravaniText(chapter.title, 'فصل-' + number + '.txt');
+    var response=await fetch('books/' + faravaniBookId + '/فهرست_فصل‌ها.json');
+    if(!response.ok)throw Error('فهرست فصل‌ها بارگذاری نشد.');
+    faravaniBookManifest=await response.json();
+    var serverChapters=[];
+    if(token){
+      try{
+        var online=await api('/api/books/'+faravaniBookId+'/chapters',null,'GET');
+        serverChapters=online.data||[];
+      }catch(e){console.warn('Online book list unavailable; using local list.',e);}
+    }
+    var serverMap={};
+    serverChapters.forEach(function(ch){serverMap[ch.chapter_number]=ch;});
+    holder.innerHTML='';
+    var entryMap={0:{number:0,title:'مقدمه کتاب'}};
+            (faravaniBookManifest.chapters||[]).forEach(function(ch,index){
+              entryMap[index+1]={number:index+1,title:ch.title};
+            });
+            serverChapters.forEach(function(ch){
+              entryMap[ch.chapter_number]={
+                number:ch.chapter_number,
+                title:ch.title||('فصل '+ch.chapter_number)
+              };
+            });
+            var entries=Object.keys(entryMap).map(function(key){
+              return entryMap[key];
+            }).sort(function(a,b){return a.number-b.number;});
+            entries.forEach(function(entry){
+      var onlineEntry=serverMap[entry.number];
+      var button=document.createElement('button');
+      button.type='button';
+      button.className='book-chapter-button';
+      button.textContent=onlineEntry&&onlineEntry.title?onlineEntry.title:entry.title;
+      button.addEventListener('click',function(){
+        openFaravaniText(button.textContent,faravaniChapterFile(entry.number),entry.number);
       });
       holder.appendChild(button);
     });
-  } catch (error) {
-    holder.textContent = error.message || 'خطا در بارگذاری فهرست فصل‌ها';
-  }
+    var status=document.createElement('p');
+    status.className='book-sync-status';
+    status.textContent=token?(serverChapters.length?'فهرست با سرور بررسی شد.':'نسخه آفلاین؛ محتوای آنلاین هنوز منتشر نشده است.'):'برای همگام‌سازی آنلاین وارد حساب شوید؛ مطالعه آفلاین فعال است.';
+    holder.appendChild(status);
+  }catch(error){holder.textContent=error.message||'خطا در بارگذاری فهرست فصل‌ها';}
 }
-
 function openFaravaniBookContents() {
-  var library = document.getElementById('offlineBooks');
-  var contents = document.getElementById('faravaniBookContents');
-  var reader = document.getElementById('faravaniBookReader');
-
-  if (library) library.hidden = true;
-  if (reader) reader.hidden = true;
-  if (contents) contents.hidden = false;
-
-  if (!faravaniBookManifest) loadFaravaniBookChapters();
-  window.scrollTo({ top: 0, behavior: 'smooth' });
+  var library=document.getElementById('offlineBooks');
+  var contents=document.getElementById('faravaniBookContents');
+  var reader=document.getElementById('faravaniBookReader');
+  if(library)library.hidden=true;
+  if(reader)reader.hidden=true;
+  if(contents)contents.hidden=false;
+  if(!faravaniBookManifest)loadFaravaniBookChapters();
+  window.scrollTo({top:0,behavior:'smooth'});
 }
-
 function backToFaravaniLibrary() {
-  var library = document.getElementById('offlineBooks');
-  var contents = document.getElementById('faravaniBookContents');
-  var reader = document.getElementById('faravaniBookReader');
-
-  if (reader) reader.hidden = true;
-  if (contents) contents.hidden = true;
-  if (library) library.hidden = false;
-  window.scrollTo({ top: 0, behavior: 'smooth' });
+  var library=document.getElementById('offlineBooks');
+  var contents=document.getElementById('faravaniBookContents');
+  var reader=document.getElementById('faravaniBookReader');
+  if(reader)reader.hidden=true;
+  if(contents)contents.hidden=true;
+  if(library)library.hidden=false;
+  window.scrollTo({top:0,behavior:'smooth'});
 }
-
 function backToFaravaniContents() {
-  var contents = document.getElementById('faravaniBookContents');
-  var reader = document.getElementById('faravaniBookReader');
-
-  if (reader) reader.hidden = true;
-  if (contents) contents.hidden = false;
-  window.scrollTo({ top: 0, behavior: 'smooth' });
+  var contents=document.getElementById('faravaniBookContents');
+  var reader=document.getElementById('faravaniBookReader');
+  if(reader)reader.hidden=true;
+  if(contents)contents.hidden=false;
+  window.scrollTo({top:0,behavior:'smooth'});
 }
-
-async function openFaravaniText(title, file) {
-  var contents = document.getElementById('faravaniBookContents');
-  var reader = document.getElementById('faravaniBookReader');
-  var heading = document.getElementById('faravaniReaderTitle');
-  var status = document.getElementById('faravaniReaderStatus');
-  var article = document.getElementById('faravaniReaderText');
-
-  if (!reader || !heading || !status || !article) return;
-
-  if (contents) contents.hidden = true;
-  reader.hidden = false;
-  heading.textContent = title;
-  status.textContent = 'در حال بارگذاری متن...';
-  article.textContent = '';
-  article.setAttribute('dir', 'rtl');
-  article.setAttribute('lang', 'fa');
-
-  window.scrollTo({ top: 0, behavior: 'smooth' });
-
-  try {
-    var path = 'books/think-and-grow-rich/متن/' + encodeURIComponent(file);
-    var response = await fetch(path);
-
-    if (!response.ok) {
-      throw Error('فایل متن این بخش پیدا نشد.');
-    }
-
-    var content = await response.text();
-    if (!content.trim()) throw Error('متن این بخش خالی است.');
-
-    article.textContent = content;
-    status.textContent = 'متن بارگذاری شد. برای بازگشت، دکمه بالای صفحه را لمس کنید.';
-  } catch (error) {
-    status.textContent = error.message || 'بارگذاری متن با خطا روبه‌رو شد.';
+async function openFaravaniText(title,file,number) {
+  var contents=document.getElementById('faravaniBookContents');
+  var reader=document.getElementById('faravaniBookReader');
+  var heading=document.getElementById('faravaniReaderTitle');
+  var status=document.getElementById('faravaniReaderStatus');
+  var article=document.getElementById('faravaniReaderText');
+  if(!reader||!heading||!status||!article)return;
+  if(typeof number!=='number')number=file==='مقدمه.txt'?0:(Number((file.match(/\d+/)||[])[0])||0);
+  if(contents)contents.hidden=true;
+  reader.hidden=false;
+  heading.textContent=title;
+  status.textContent='در حال دریافت متن...';
+  article.textContent='';
+  article.setAttribute('dir','rtl');
+  article.setAttribute('lang','fa');
+  window.scrollTo({top:0,behavior:'smooth'});
+  var content='';
+  if(token){
+    try{
+      var online=await api('/api/books/'+faravaniBookId+'/chapters/'+number,null,'GET');
+      content=online.data.body_text||'';
+      if(content.trim())faravaniCacheText(number,content);
+    }catch(e){
+          if(e.status===404){
+            status.textContent='این بخش توسط مدیر منتشر نشده یا در دسترس نیست.';
+            article.textContent='';
+            return;
+          }
+          console.warn('Online chapter unavailable; trying offline copy.',e);
+        }
   }
+  if(!content.trim())content=faravaniReadCache(number);
+  if(!content.trim()){
+    try{
+      content=await faravaniLocalText(number);
+      if(content.trim())faravaniCacheText(number,content);
+    }catch(e){
+      status.textContent=e.message||'متن این بخش در دسترس نیست.';
+      return;
+    }
+  }
+  if(!content.trim()){status.textContent='متن این بخش خالی است.';return;}
+  article.textContent=content;
+  status.textContent=token?'متن آماده شد؛ نسخه دریافت‌شده برای مطالعه آفلاین ذخیره شد.':'نسخه آفلاین کتاب نمایش داده می‌شود.';
 }
 
-document.addEventListener('DOMContentLoaded', loadFaravaniBookChapters);
+// Admin: import only missing chapters, then edit and publish individual chapters.
+async function importFaravaniBookToServer(){
+  if(!currentUser||currentUser.role!=='admin')return toast('فقط مدیر اجازه انتقال کتاب را دارد.');
+  if(!confirm('مقدمه و فصل‌های موجود در APK فقط برای بخش‌هایی که روی سرور نیستند منتقل شوند؟'))return;
+  try{
+    var manifestResponse=await fetch('books/'+faravaniBookId+'/فهرست_فصل‌ها.json');
+    if(!manifestResponse.ok)throw Error('فهرست محلی کتاب پیدا نشد.');
+    var manifest=await manifestResponse.json();
+    var existingResponse=await api('/api/books/'+faravaniBookId+'/chapters',null,'GET');
+    var existing=new Set((existingResponse.data||[]).map(x=>Number(x.chapter_number)));
+    var entries=[{number:0,title:'مقدمه کتاب',file:'مقدمه.txt'}];
+    (manifest.chapters||[]).forEach(function(ch,index){
+      entries.push({number:index+1,title:ch.title,file:faravaniChapterFile(index+1)});
+    });
+    var added=0,skipped=0;
+    for(const entry of entries){
+      if(existing.has(entry.number)){skipped++;continue;}
+      var body=await faravaniLocalText(entry.number);
+      if(!body.trim())throw Error('متن خالی است: '+entry.title);
+      await api('/api/admin/books/'+faravaniBookId+'/chapters/'+entry.number,{
+        title:entry.title,body_text:body,published:true
+      },'PUT');
+      faravaniCacheText(entry.number,body);
+      added++;
+    }
+    toast('انتقال تمام شد؛ '+added+' بخش اضافه و '+skipped+' بخش موجود حفظ شد.');
+    await loadFaravaniBookChapters();
+    await loadFaravaniBookAdminEditor();
+  }catch(e){toast(e.message||'انتقال کتاب انجام نشد.');}
+}
+async function loadFaravaniBookAdminEditor(){
+  var select=document.getElementById('faravaniAdminChapter');
+  if(!select)return;
+  try{
+    var r=await api('/api/books/'+faravaniBookId+'/chapters',null,'GET');
+    var manifest=faravaniBookManifest;
+    if(!manifest){
+      var mr=await fetch('books/'+faravaniBookId+'/فهرست_فصل‌ها.json');
+      manifest=await mr.json();
+      faravaniBookManifest=manifest;
+    }
+    var options=[{number:0,title:'مقدمه کتاب'}];
+    (manifest.chapters||[]).forEach(function(ch,i){options.push({number:i+1,title:ch.title});});
+    select.innerHTML='';
+    options.forEach(function(item){
+      var option=document.createElement('option');
+      option.value=String(item.number);
+      option.textContent=item.number===0?'مقدمه کتاب':'فصل '+item.number+' - '+item.title;
+      select.appendChild(option);
+    });
+    await loadFaravaniAdminChapter();
+    var status=document.getElementById('faravaniAdminStatus');
+    if(status)status.textContent='فهرست ویرایش آماده است.';
+  }catch(e){toast(e.message||'دریافت فهرست مدیر ناموفق بود.');}
+}
+async function loadFaravaniAdminChapter(){
+  var select=document.getElementById('faravaniAdminChapter');
+  var titleInput=document.getElementById('faravaniAdminTitle');
+  var bodyInput=document.getElementById('faravaniAdminBody');
+  var publishInput=document.getElementById('faravaniAdminPublish');
+  if(!select||!titleInput||!bodyInput)return;
+  var number=Number(select.value);
+  var title=number===0?'مقدمه کتاب':((faravaniBookManifest.chapters[number-1]||{}).title||('فصل '+number));
+  var body='',published=false;
+  try{
+    var r=await api('/api/books/'+faravaniBookId+'/chapters/'+number,null,'GET');
+    title=r.data.title||title;body=r.data.body_text||'';published=!!r.data.published;
+  }catch(e){
+    body=faravaniReadCache(number);
+    if(!body)try{body=await faravaniLocalText(number);}catch(_){}
+  }
+  titleInput.value=title;
+  bodyInput.value=body;
+  if(publishInput)publishInput.checked=published;
+  var status=document.getElementById('faravaniAdminStatus');
+  if(status)status.textContent=body?'متن بخش بارگذاری شد.':'این بخش هنوز روی سرور ثبت نشده است.';
+}
+async function saveFaravaniAdminChapter(){
+  if(!currentUser||currentUser.role!=='admin')return toast('فقط مدیر اجازه ویرایش کتاب را دارد.');
+  var number=Number(document.getElementById('faravaniAdminChapter').value);
+  var title=document.getElementById('faravaniAdminTitle').value.trim();
+  var body=document.getElementById('faravaniAdminBody').value;
+  var published=document.getElementById('faravaniAdminPublish').checked;
+  try{
+    await api('/api/admin/books/'+faravaniBookId+'/chapters/'+number,{
+      title:title,body_text:body,published:published
+    },'PUT');
+    faravaniCacheText(number,body);
+    toast('بخش کتاب ذخیره شد.');
+    await loadFaravaniBookChapters();
+    var status=document.getElementById('faravaniAdminStatus');
+    if(status)status.textContent=published?'ذخیره و منتشر شد.':'ذخیره شد؛ هنوز پیش‌نویس است.';
+  }catch(e){toast(e.message||'ذخیره فصل ناموفق بود.');}
+}
+document.addEventListener('DOMContentLoaded',loadFaravaniBookChapters);
 
 // Do not trust the saved role label. The server verifies the token and returns the authoritative role.
 applyRoleUI();if(token)refreshSession();
@@ -935,8 +1058,10 @@ function applyRoleUI(){
 
   const adminPanel=$('adminPanel');
   const contentPanel=$('adminContentPanel');
+  const bookPanel=$('faravaniBookAdminTools');
   if(adminPanel)adminPanel.hidden=!isAdmin;
   if(contentPanel)contentPanel.hidden=!isAdmin;
+  if(bookPanel)bookPanel.hidden=!isAdmin;
 
   const sessionText=currentUser
     ? 'واردشده: '+(currentUser.display_name||currentUser.username||currentUser.email||'کاربر')+' | نقش: '+(isAdmin?'مدیر':'کاربر')
@@ -981,6 +1106,7 @@ function applyRoleUI(){
   if(isAdmin){
     loadAdminContent();
     loadUsers();
+    loadFaravaniBookAdminEditor();
   }
 }
 async function logoutAdminUser(id) {
