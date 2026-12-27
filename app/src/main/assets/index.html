@@ -58,7 +58,16 @@
 </div>
 <div class="card"><div id="gameMessage">برای شروع بازی، تاس بیندازید.</div><button class="primary roll-control" id="rollBtn" onclick="rollDice()"><span class="dice-cube" id="diceCube" aria-hidden="true">⚄</span><span>انداختن تاس و حرکت</span></button><div class="gameactions" id="gameActions"></div><button class="muted" onclick="newGame()">شروع بازی جدید</button></div><h3>املاک شما</h3><div id="owned"></div></section>
 
-<section id="library" class="page"><h2>کتابخانه و آموزش‌ها</h2><p>دوره‌ها و فایل‌هایی که مدیر منتشر کرده است در این بخش نمایش داده می‌شوند.</p><button class="primary" onclick="loadPublishedContent()">به‌روزرسانی محتوا</button><div id="adminContentPanel" class="card" hidden><h3>مدیریت محتوای آموزشی ویژه مدیر</h3><h3>انتشار درس متنی</h3><label>عنوان درس</label><input id="textTitle" placeholder="عنوان دوره یا درس"><label>توضیح کوتاه</label><input id="textDescription" placeholder="توضیح درس"><label>متن آموزشی</label><textarea id="textBody" rows="6" placeholder="متن درس را وارد کنید..."></textarea><label>دسته‌بندی</label><select id="textCategory"><option value="course">دوره آموزشی</option><option value="text">مقاله و متن</option></select><button class="primary" onclick="createTextContent()">ذخیره درس متنی</button><h3>بارگذاری فایل آموزشی</h3><label>عنوان فایل</label><input id="fileTitle" placeholder="عنوان دوره یا فایل"><label>توضیح</label><input id="fileDescription" placeholder="توضیح برای کاربران"><label>نوع محتوا</label><select id="fileCategory"><option value="course">دوره آموزشی</option><option value="audio">فایل صوتی</option><option value="video">ویدئو</option><option value="image">تصویر</option><option value="document">فایل متنی یا PDF</option></select><label>انتخاب فایل (حداکثر ۵۰ مگابایت)</label><input id="contentFile" type="file" accept=".txt,.pdf,.doc,.docx,.epub,audio/*,video/*,image/*"><label><input id="publishNow" type="checkbox" checked> پس از بارگذاری برای کاربران منتشر شود</label><button class="primary" onclick="uploadContent()">بارگذاری و ذخیره محتوا</button><h3>مدیریت محتوا</h3><button onclick="loadAdminContent()">به‌روزرسانی فهرست محتوا</button><div id="contentOutput"></div></div><div id="faravaniBookAdminTools" class="card" hidden>
+<section id="library" class="page">
+<div id="libraryHome" class="library-home">
+<div class="library-welcome"><span class="library-welcome-icon">∞</span><h2>کتابخانه و آموزش‌های فراوانا</h2><p>دانش، انگیزه و مسیر رشدت را از اینجا دنبال کن.</p><button class="library-refresh" onclick="loadPublishedContent()">⟳ به‌روزرسانی محتوا</button></div>
+<h3 class="library-section-title">دسته‌بندی آموزش‌ها</h3>
+<div class="library-category-grid">
+<button class="library-category-card" onclick="showLibraryCategory('books')"><span>📚</span><b>کتاب‌ها و جزوه‌ها</b><small>مطالعه و منابع آموزشی</small></button>
+<button class="library-category-card" onclick="showLibraryCategory('courses')"><span>🎓</span><b>دوره‌های آموزشی</b><small>درس‌ها و مسیرهای یادگیری</small></button>
+<button class="library-category-card" onclick="showLibraryCategory('audio')"><span>🎧</span><b>آموزش‌های صوتی</b><small>یادگیری و شنیدن</small></button>
+<button class="library-category-card" onclick="showLibraryCategory('video')"><span>🎬</span><b>آموزش‌های ویدئویی</b><small>آموزش تصویری</small></button>
+</div></div><div id="adminContentPanel" class="card" hidden><h3>مدیریت محتوای آموزشی ویژه مدیر</h3><h3>انتشار درس متنی</h3><label>عنوان درس</label><input id="textTitle" placeholder="عنوان دوره یا درس"><label>توضیح کوتاه</label><input id="textDescription" placeholder="توضیح درس"><label>متن آموزشی</label><textarea id="textBody" rows="6" placeholder="متن درس را وارد کنید..."></textarea><label>دسته‌بندی</label><select id="textCategory"><option value="course">دوره آموزشی</option><option value="text">مقاله و متن</option></select><button class="primary" onclick="createTextContent()">ذخیره درس متنی</button><h3>بارگذاری فایل آموزشی</h3><label>عنوان فایل</label><input id="fileTitle" placeholder="عنوان دوره یا فایل"><label>توضیح</label><input id="fileDescription" placeholder="توضیح برای کاربران"><label>نوع محتوا</label><select id="fileCategory"><option value="course">دوره آموزشی</option><option value="audio">فایل صوتی</option><option value="video">ویدئو</option><option value="image">تصویر</option><option value="document">فایل متنی یا PDF</option></select><label>انتخاب فایل (حداکثر ۵۰ مگابایت)</label><input id="contentFile" type="file" accept=".txt,.pdf,.doc,.docx,.epub,audio/*,video/*,image/*"><label><input id="publishNow" type="checkbox" checked> پس از بارگذاری برای کاربران منتشر شود</label><button class="primary" onclick="uploadContent()">بارگذاری و ذخیره محتوا</button><h3>مدیریت محتوا</h3><button onclick="loadAdminContent()">به‌روزرسانی فهرست محتوا</button><div id="contentOutput"></div></div><div id="faravaniBookAdminTools" class="card" hidden>
 <h3>مدیریت کتاب آنلاین فراوانا</h3>
 <p>ابتدا نسخه موجود کتاب را به سرور منتقل کنید؛ بخش‌های ثبت‌شده قبلی بازنویسی نمی‌شوند.</p>
 <button class="primary" type="button" onclick="importFaravaniBookToServer()">انتقال بخش‌های موجود کتاب به سرور</button>
@@ -73,6 +82,8 @@
 <button class="primary" type="button" onclick="saveFaravaniAdminChapter()">ذخیره تغییرات این بخش</button>
 <p id="faravaniAdminStatus" role="status"></p>
 </div>
+<section id="libraryBooks" class="library-category-page" hidden>
+<div class="library-category-heading"><button class="library-back" onclick="backToLibraryHome()">↩ بازگشت</button><h3>📚 کتاب‌ها و جزوه‌ها</h3></div>
 <section id="offlineBooks" class="card faravani-library">
   <h3>کتابخانه اختصاصی فراوانا</h3>
   <div class="offline-book-card">
@@ -85,6 +96,10 @@
     </div>
   </div>
 </section>
+<div id="publishedBooks" class="library-content-list"></div></section>
+<section id="libraryCourses" class="library-category-page" hidden><div class="library-category-heading"><button class="library-back" onclick="backToLibraryHome()">↩ بازگشت</button><h3>🎓 دوره‌های آموزشی</h3></div><div id="publishedCourses" class="library-content-list"></div></section>
+<section id="libraryAudio" class="library-category-page" hidden><div class="library-category-heading"><button class="library-back" onclick="backToLibraryHome()">↩ بازگشت</button><h3>🎧 آموزش‌های صوتی</h3></div><div id="publishedAudio" class="library-content-list"></div></section>
+<section id="libraryVideo" class="library-category-page" hidden><div class="library-category-heading"><button class="library-back" onclick="backToLibraryHome()">↩ بازگشت</button><h3>🎬 آموزش‌های ویدئویی</h3></div><div id="publishedVideo" class="library-content-list"></div></section>
 
 <section id="faravaniBookContents" class="card faravani-book-contents" hidden>
   <div class="faravani-reader-heading">
@@ -103,7 +118,9 @@
   <article id="faravaniReaderText" class="faravani-reader-text" dir="rtl" lang="fa"></article>
 </section>
 
-<div id="publishedContent"><p>برای مشاهده محتوای منتشرشده وارد حساب شوید.</p></div><div id="contentViewer" class="card" hidden></div></section>
+<div id="publishedContent" hidden></div>
+<div id="contentViewer" class="card library-viewer" hidden><button class="library-back" onclick="closeLibraryContent()">↩ بازگشت به دسته‌بندی</button><div id="contentViewerBody"></div></div>
+</section>
 <section id="assistant" class="page">
 <h2>دستیار هوشمند فراوانی</h2>
 <p>پرسش خود را مطرح کنید؛ دستیار در صورت نیاز وب را جست‌وجو می‌کند و منابع را نمایش می‌دهد.</p>
@@ -174,7 +191,7 @@ oninput="setGameSoundVolume(this.value)">
 </div>
 </section>
 
-<section id="account" class="page active"><div class="auth-screen"><div class="auth-brand"><div class="auth-symbol">✦</div><h2>دنیای فراوانی</h2><p>به مسیر فراوانی خوش آمدید</p></div><div class="auth-language"><label for="authLanguageSelect">زبان برنامه / App language</label><select id="authLanguageSelect" onchange="setLanguage(this.value)"><option value="fa">فارسی</option><option value="en">English</option></select></div><div class="card auth-card"><h3>ورود به حساب کاربری</h3><button type="button" class="muted" onclick="enterGuestMode()">ورود به‌عنوان مهمان؛ فقط دو بازی</button><button type="button" class="auth-register-link" onclick="setAuthMode('register')">ثبت‌نام کاربر جدید</button><div id="registerFields" hidden>
+<section id="account" class="page active"><div class="auth-screen"><div class="auth-brand"><div class="auth-symbol"><span class="auth-infinity">∞</span><span class="auth-growth" aria-hidden="true"><i></i><i></i><i></i><i></i><b>↗</b></span></div><h2>دنیای فراوانی</h2><p>مسیر فراوانی و موفقیت</p></div><div class="card auth-card"><div class="auth-language"><label for="authLanguageSelect"><span class="auth-globe">◎</span> انتخاب زبان / Language</label><span class="auth-language-flag">🇮🇷</span><select id="authLanguageSelect" onchange="setLanguage(this.value)" aria-label="انتخاب زبان"><option value="fa">فارسی</option><option value="en">English</option></select></div><h3 class="auth-card-title">ورود به حساب کاربری</h3><div id="registerFields" hidden>
 <label>روش تأیید حساب</label><div class="auth-method"><button type="button" class="selected" id="emailMethod" onclick="setChannel('email')">ایمیل</button></div>
 <div id="emailField"><label>ایمیل</label><input id="authEmail" type="email" autocomplete="email" placeholder="name@example.com"></div>
 
@@ -185,7 +202,7 @@ oninput="setGameSoundVolume(this.value)">
 <label>انتخاب رمز عبور</label><div class="password-field"><input id="newPassword" type="password" autocomplete="new-password" placeholder="حداقل ۸ نویسه"><button type="button" class="password-toggle" onclick="faravanaTogglePassword('newPassword',this)" aria-label="نمایش رمز عبور" aria-pressed="false">◉</button></div>
 <button class="primary" onclick="verifyOtp()">تأیید کد و تکمیل ثبت‌نام</button>
 </div>
-<div id="loginFields"><label>نام کاربری یا ایمیل</label><input id="loginUsername" autocomplete="username"><label>رمز عبور</label><div class="password-field"><input id="loginPassword" type="password" autocomplete="current-password"><button type="button" class="password-toggle" onclick="faravanaTogglePassword('loginPassword',this)" aria-label="نمایش رمز عبور" aria-pressed="false">◉</button></div><button class="primary" onclick="passwordLogin()">ورود با رمز عبور</button>
+<div id="loginFields"><label>نام کاربری، ایمیل یا شماره موبایل</label><input id="loginUsername" autocomplete="username" placeholder="نام کاربری یا ایمیل یا شماره موبایل" aria-label="نام کاربری، ایمیل یا شماره موبایل"><label>رمز عبور</label><div class="password-field"><input id="loginPassword" type="password" autocomplete="current-password" placeholder="رمز ورود" aria-label="رمز ورود"><button type="button" class="password-toggle" onclick="faravanaTogglePassword('loginPassword',this)" aria-label="نمایش رمز عبور" aria-pressed="false">◉</button></div><button class="primary" onclick="passwordLogin()">ورود با رمز عبور</button>
 <button type="button" class="text-action" onclick="toggleOtpLogin(true)">ورود با کد یک‌بارمصرف ایمیل یا پیامک</button>
 <div id="loginOtpFields" class="login-otp-box" hidden>
 <label>روش دریافت کد</label><div class="auth-method"><button type="button" id="loginEmailMethod" class="selected" onclick="setLoginOtpChannel('email')">ایمیل</button></div>
@@ -194,7 +211,7 @@ oninput="setGameSoundVolume(this.value)">
 <button id="requestLoginOtpBtn" onclick="requestLoginOtp()">ارسال کد ورود</button><p id="loginOtpTimer" class="auth-otp-timer" aria-live="polite"></p><button type="button" id="resendLoginOtpBtn" class="muted" onclick="requestLoginOtp()" hidden disabled>ارسال مجدد کد ورود</button>
 <label>کد شش‌رقمی</label><input id="loginOtpCode" inputmode="numeric" maxlength="6" placeholder="123456">
 <button class="primary" onclick="verifyLoginOtp()">تأیید کد و ورود</button>
-</div><button type="button" class="text-action" onclick="setAuthMode('forgot')">رمز عبور را فراموش کرده‌ام</button></div>
+</div><button type="button" class="text-action" onclick="setAuthMode('forgot')">؟ فراموشی رمز عبور</button></div><div class="auth-divider"><span>یا</span></div><div class="auth-bottom-actions"><button type="button" class="auth-guest" onclick="enterGuestMode()">ورود به‌عنوان مهمان　♟</button><button type="button" class="auth-register-link" onclick="setAuthMode('register')">ثبت‌نام کاربر جدید　♟＋</button></div><div class="auth-footer">با اندیشه مثبت، آینده‌ای روشن بسازید...</div>
 <div id="forgotFields" hidden>
 <label>بازیابی از طریق</label><div class="auth-method"><button type="button" class="selected" id="resetEmailMethod" onclick="setResetChannel('email')">ایمیل</button></div>
 <div id="resetEmailField"><label>ایمیل ثبت‌شده</label><input id="resetEmail" type="email" placeholder="name@example.com"></div>
@@ -222,4 +239,4 @@ oninput="setGameSoundVolume(this.value)">
 </div>
 
 <h3>تنظیمات عمومی برنامه</h3><label>کلید تنظیمات پویا</label><input id="settingKey" placeholder="public.welcome"><label>مقدار (JSON)</label><textarea id="settingValue" rows="3">"به دنیای فراوانی خوش آمدید"</textarea><button onclick="saveSetting()">ذخیره تنظیمات</button><button class="muted" onclick="logout()">خروج مدیر</button><div id="adminOutput"></div></div></section>
-</main><button id="backToMenuButton" class="back-to-menu" onclick="show('home')" hidden>↩ بازگشت به منو</button><nav><button onclick="show('home')">⌂ خانه</button><button onclick="show('settings')">⚙ تنظیمات</button></nav><div id="toast" class="toast"></div><script src="three/three.min.js"></script><script src="three/board3d.js"></script><script src="pdfjs/build/pdf.min.js"></script><script src="app.js"></script></body></html>
+</main><button id="backToMenuButton" class="back-to-menu" onclick="show('home')" aria-label="بازگشت به خانه" title="بازگشت به خانه" hidden>↩️</button><nav><button onclick="show('home')">⌂ خانه</button><button onclick="show('settings')">⚙ تنظیمات</button></nav><div id="toast" class="toast"></div><script src="three/three.min.js"></script><script src="three/board3d.js"></script><script src="pdfjs/build/pdf.min.js"></script><script src="app.js"></script></body></html>

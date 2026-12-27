@@ -411,93 +411,117 @@ async function loadAdminContent(){
 async function togglePublish(id,published){try{await api('/api/admin/content/'+id,{published},'PATCH');toast(published?'محتوا منتشر شد.':'انتشار محتوا لغو شد.');loadAdminContent();loadPublishedContent();}catch(e){toast(e.message)}}
 async function editContentTitle(id){const f=adminContentCache.find(x=>x.id===id);if(!f)return toast('محتوا پیدا نشد.');const title=prompt('عنوان جدید محتوا:',f.title||'');if(title===null)return;const description=prompt('توضیح جدید محتوا:',f.description||'');if(description===null)return;const category=prompt('دسته‌بندی (course, text, audio, video, image, document):',f.category||'course');if(category===null)return;const payload={title,description,category};if(f.body_text!==null&&f.body_text!==undefined){const body=prompt('متن کامل درس:',f.body_text);if(body===null)return;payload.body_text=body;}try{await api('/api/admin/content/'+id,payload,'PATCH');toast('محتوا ویرایش شد.');await loadAdminContent();loadPublishedContent();}catch(e){toast(e.message)}}
 async function deleteContent(id){if(!confirm('این محتوا برای همه کاربران حذف شود؟'))return;try{await api('/api/admin/content/'+id,null,'DELETE');toast('محتوا حذف شد.');loadAdminContent();loadPublishedContent();}catch(e){toast(e.message)}}
-async function loadPublishedContent(){
-  if(!token){$('publishedContent').innerHTML='<p>برای مشاهده دوره‌ها و فایل‌های منتشرشده ابتدا وارد حساب شوید.</p>';return;}
-  try{const r=await api('/api/content',null,'GET');$('publishedContent').innerHTML=r.data.map(f=>`<div class="content-card"><div class="content-type">${esc(f.category)} · ${esc(f.mime_type)}</div><h3>${esc(f.title)}</h3><p>${esc(f.description||'')}</p>${f.body_text?`<button onclick="viewTextContent('${f.id}')">مطالعه درس</button>`:`<button onclick="openContent('${f.id}','${esc(f.mime_type)}')">مشاهده / دریافت</button>`}</div>`).join('')||'<p>هنوز محتوایی توسط مدیر منتشر نشده است.</p>';}
-  catch(e){$('publishedContent').textContent=e.message;}
+
+var libraryCurrentCategory='books';
+function libraryCategoryFor(f){
+ const c=String(f.category||'').toLowerCase();
+ const m=String(f.mime_type||'').toLowerCase();
+ if(c==='audio'||m.startsWith('audio/'))return 'audio';
+ if(c==='video'||m.startsWith('video/'))return 'video';
+ if(c==='course')return 'courses';
+ return 'books';
 }
-async function viewTextContent(id){try{const r=await api('/api/content',null,'GET');const f=r.data.find(x=>x.id===id);if(!f||!f.body_text)return toast('متن درس پیدا نشد.');$('contentViewer').hidden=false;$('contentViewer').innerHTML='<h3>'+esc(f.title)+'</h3><p>'+esc(f.body_text).replace(/\n/g,'<br>')+'</p>';$('contentViewer').scrollIntoView({behavior:'smooth'});}catch(e){toast(e.message)}}
+function showLibraryCategory(category){
+ libraryCurrentCategory=category;
+ $('libraryHome').hidden=true;
+ ['libraryBooks','libraryCourses','libraryAudio','libraryVideo'].forEach(id=>$(id).hidden=true);
+ const ids={books:'libraryBooks',courses:'libraryCourses',audio:'libraryAudio',video:'libraryVideo'};
+ if(ids[category])$(ids[category]).hidden=false;
+ $('contentViewer').hidden=true;
+ loadPublishedContent();
+ window.scrollTo({top:0,behavior:'smooth'});
+}
+function backToLibraryHome(){
+ $('contentViewer').hidden=true;
+ ['libraryBooks','libraryCourses','libraryAudio','libraryVideo'].forEach(id=>$(id).hidden=true);
+ $('libraryHome').hidden=false;
+ window.scrollTo({top:0,behavior:'smooth'});
+}
+function closeLibraryContent(){
+ $('contentViewer').hidden=true;
+ const ids={books:'libraryBooks',courses:'libraryCourses',audio:'libraryAudio',video:'libraryVideo'};
+ if(ids[libraryCurrentCategory])$(ids[libraryCurrentCategory]).hidden=false;
+ window.scrollTo({top:0,behavior:'smooth'});
+}
+function libraryContentCard(f){
+ const id=String(f.id);
+ const safeId=esc(id);
+ const mime=String(f.mime_type||'');
+ const action=f.body_text?`viewTextContent('${safeId}')`:`openContent('${safeId}','${esc(mime)}')`;
+ const button=f.body_text?'مطالعه درس':libraryCategoryFor(f)==='audio'?'▶ پخش فایل صوتی':libraryCategoryFor(f)==='video'?'▶ مشاهده ویدئو':'مشاهده / دریافت';
+ return `<article class="content-card"><div class="content-type">${esc(f.category||'محتوای آموزشی')}</div><h3>${esc(f.title||'بدون عنوان')}</h3><p>${esc(f.description||'')}</p><button class="primary" onclick="${action}">${button}</button></article>`;
+}
+async function loadPublishedContent(){
+ if(!token){
+  ['publishedBooks','publishedCourses','publishedAudio','publishedVideo'].forEach(id=>$(id).innerHTML='<p class="library-empty">برای مشاهده محتوای منتشرشده ابتدا وارد حساب شوید.</p>');
+  return;
+ }
+ try{
+  const r=await api('/api/content',null,'GET');
+  const groups={books:[],courses:[],audio:[],video:[]};
+  (r.data||[]).forEach(f=>groups[libraryCategoryFor(f)].push(f));
+  const targets={books:'publishedBooks',courses:'publishedCourses',audio:'publishedAudio',video:'publishedVideo'};
+  Object.keys(groups).forEach(k=>{
+   const el=$(targets[k]);
+   if(el)el.innerHTML=groups[k].map(libraryContentCard).join('')||'<p class="library-empty">هنوز محتوایی در این بخش منتشر نشده است.</p>';
+  });
+ }catch(e){
+  const ids=['publishedBooks','publishedCourses','publishedAudio','publishedVideo'];
+  ids.forEach(id=>$(id).textContent=e.message);
+ }
+}
+async function viewTextContent(id){
+ try{
+  const r=await api('/api/content',null,'GET');
+  const f=(r.data||[]).find(x=>String(x.id)===String(id));
+  if(!f||!f.body_text)return toast('متن درس پیدا نشد.');
+  ['libraryHome','libraryBooks','libraryCourses','libraryAudio','libraryVideo'].forEach(id=>$(id).hidden=true);
+  $('contentViewer').hidden=false;
+  $('contentViewerBody').innerHTML='<h3>'+esc(f.title)+'</h3><div class="library-reading-text">'+esc(f.body_text).replace(/\n/g,'<br>')+'</div>';
+  $('contentViewer').scrollIntoView({behavior:'smooth'});
+ }catch(e){toast(e.message)}
+}
 async function openContent(id,mime){
-  const viewer=$('contentViewer');
-  if(!viewer)return;
-  try{
-    viewer.hidden=false;
-    viewer.innerHTML='';
-    const isAudio=String(mime||'').startsWith('audio/');
-    const isVideo=String(mime||'').startsWith('video/');
-
-    if(isAudio||isVideo){
-      const result=await api(
-        '/api/content/'+encodeURIComponent(id)+'/stream-url',
-        null,
-        'GET'
-      );
-      if(!result.data||!result.data.accessToken)throw Error('نشانی پخش از سرور دریافت نشد.');
-
-      const heading=document.createElement('h3');
-      heading.textContent=isAudio?'پخش فایل صوتی':'پخش ویدئو';
-
-      const media=document.createElement(isAudio?'audio':'video');
-      media.controls=true;
-      media.preload='metadata';
-      media.style.width='100%';
-      if(isVideo){
-        media.playsInline=true;
-        media.style.maxHeight='420px';
-      }
-      media.src=apiBase()+'/api/content/'+encodeURIComponent(id)+
-        '/stream?access='+encodeURIComponent(result.data.accessToken);
-      media.addEventListener('error',()=>{
-        toast('پخش فایل انجام نشد؛ اتصال اینترنت یا فرمت فایل را بررسی کنید.');
-      });
-
-      viewer.appendChild(heading);
-      viewer.appendChild(media);
-      viewer.scrollIntoView({behavior:'smooth'});
-      return;
-    }
-
-    const response=await fetch(
-      apiBase()+'/api/content/'+encodeURIComponent(id)+'/download',
-      {headers:{Authorization:'Bearer '+token}}
-    );
-    if(!response.ok){
-      let j={};
-      try{j=await response.json();}catch(e){}
-      throw Error(j.error||'دریافت فایل انجام نشد.');
-    }
-
-    const blob=await response.blob();
-    if(window.currentContentBlobUrl)URL.revokeObjectURL(window.currentContentBlobUrl);
-    const url=URL.createObjectURL(blob);
-    window.currentContentBlobUrl=url;
-
-    if(String(mime||'').startsWith('image/')){
-      viewer.innerHTML='<h3>نمایش تصویر</h3>';
-      const img=document.createElement('img');
-      img.alt='محتوای آموزشی';
-      img.style.cssText='width:100%;height:auto;border-radius:12px';
-      img.src=url;
-      viewer.appendChild(img);
-    }else if(mime==='application/pdf'){
-viewer.innerHTML='<h3>فایل PDF آماده دریافت است</h3>';
-const link=document.createElement('a');
-link.href=url;
-link.download='content.pdf';
-link.textContent='دریافت فایل PDF';
-viewer.appendChild(link);
-}else{
-      viewer.innerHTML='<h3>فایل آماده دریافت است</h3>';
-      const link=document.createElement('a');
-      link.href=url;
-      link.download='content-file';
-      link.textContent='دریافت فایل';
-      viewer.appendChild(link);
-    }
-    viewer.scrollIntoView({behavior:'smooth'});
-  }catch(e){
-    toast(e.message||'خطا در باز کردن محتوا');
+ const viewer=$('contentViewer');
+ const body=$('contentViewerBody');
+ if(!viewer||!body)return;
+ try{
+  ['libraryHome','libraryBooks','libraryCourses','libraryAudio','libraryVideo'].forEach(id=>$(id).hidden=true);
+  viewer.hidden=false;
+  body.innerHTML='';
+  const isAudio=String(mime||'').startsWith('audio/');
+  const isVideo=String(mime||'').startsWith('video/');
+  if(isAudio||isVideo){
+   const result=await api('/api/content/'+encodeURIComponent(id)+'/stream-url',null,'GET');
+   if(!result.data||!result.data.accessToken)throw Error('نشانی پخش از سرور دریافت نشد.');
+   const heading=document.createElement('h3');
+   heading.textContent=isAudio?'پخش فایل صوتی':'پخش ویدئو';
+   const media=document.createElement(isAudio?'audio':'video');
+   media.controls=true;media.preload='metadata';media.style.width='100%';
+   if(isVideo){media.playsInline=true;media.style.maxHeight='420px';}
+   media.src=apiBase()+'/api/content/'+encodeURIComponent(id)+'/stream?access='+encodeURIComponent(result.data.accessToken);
+   media.addEventListener('error',()=>toast('پخش فایل انجام نشد؛ اتصال اینترنت یا فرمت فایل را بررسی کنید.'));
+   body.appendChild(heading);body.appendChild(media);
+   viewer.scrollIntoView({behavior:'smooth'});return;
   }
+  const response=await fetch(apiBase()+'/api/content/'+encodeURIComponent(id)+'/download',{headers:{Authorization:'Bearer '+token}});
+  if(!response.ok){let j={};try{j=await response.json();}catch(e){}throw Error(j.error||'دریافت فایل انجام نشد.');}
+  const blob=await response.blob();
+  if(window.currentContentBlobUrl)URL.revokeObjectURL(window.currentContentBlobUrl);
+  const url=URL.createObjectURL(blob);window.currentContentBlobUrl=url;
+  if(String(mime||'').startsWith('image/')){
+   body.innerHTML='<h3>نمایش تصویر</h3>';
+   const img=document.createElement('img');img.alt='محتوای آموزشی';
+   img.style.cssText='width:100%;height:auto;border-radius:12px';img.src=url;body.appendChild(img);
+  }else if(mime==='application/pdf'){
+   body.innerHTML='<h3>فایل PDF آماده دریافت است</h3>';
+   const link=document.createElement('a');link.href=url;link.download='content.pdf';link.textContent='دریافت فایل PDF';body.appendChild(link);
+  }else{
+   body.innerHTML='<h3>فایل آماده دریافت است</h3>';
+   const link=document.createElement('a');link.href=url;link.download='content-file';link.textContent='دریافت فایل';body.appendChild(link);
+  }
+  viewer.scrollIntoView({behavior:'smooth'});
+ }catch(e){toast(e.message||'خطا در باز کردن محتوا');}
 }
 
 // Faravana online-first book reader with offline cache.
@@ -568,31 +592,42 @@ async function loadFaravaniBookChapters() {
 }
 function openFaravaniBookContents() {
   var library=document.getElementById('offlineBooks');
+  var category=document.getElementById('libraryBooks');
   var contents=document.getElementById('faravaniBookContents');
   var reader=document.getElementById('faravaniBookReader');
+  var viewer=document.getElementById('contentViewer');
+  if(category)category.hidden=true;
   if(library)library.hidden=true;
+  if(viewer)viewer.hidden=true;
   if(reader)reader.hidden=true;
   if(contents)contents.hidden=false;
   if(!faravaniBookManifest)loadFaravaniBookChapters();
   window.scrollTo({top:0,behavior:'smooth'});
 }
 function backToFaravaniLibrary() {
+  var category=document.getElementById('libraryBooks');
   var library=document.getElementById('offlineBooks');
   var contents=document.getElementById('faravaniBookContents');
   var reader=document.getElementById('faravaniBookReader');
   if(reader)reader.hidden=true;
   if(contents)contents.hidden=true;
   if(library)library.hidden=false;
+  if(category)category.hidden=false;
   window.scrollTo({top:0,behavior:'smooth'});
 }
 function backToFaravaniContents() {
   var contents=document.getElementById('faravaniBookContents');
   var reader=document.getElementById('faravaniBookReader');
+  var category=document.getElementById('libraryBooks');
+  if(category)category.hidden=true;
   if(reader)reader.hidden=true;
   if(contents)contents.hidden=false;
   window.scrollTo({top:0,behavior:'smooth'});
 }
+
+var faravaniOpenChapterRequest=0;
 async function openFaravaniText(title,file,number) {
+  var request=++faravaniOpenChapterRequest;
   var contents=document.getElementById('faravaniBookContents');
   var reader=document.getElementById('faravaniBookReader');
   var heading=document.getElementById('faravaniReaderTitle');
@@ -603,39 +638,52 @@ async function openFaravaniText(title,file,number) {
   if(contents)contents.hidden=true;
   reader.hidden=false;
   heading.textContent=title;
-  status.textContent='در حال دریافت متن...';
+  status.textContent='در حال آماده‌سازی متن...';
   article.textContent='';
   article.setAttribute('dir','rtl');
   article.setAttribute('lang','fa');
   window.scrollTo({top:0,behavior:'smooth'});
-  var content='';
-  if(token){
-    try{
-      var online=await api('/api/books/'+faravaniBookId+'/chapters/'+number,null,'GET');
-      content=online.data.body_text||'';
-      if(content.trim())faravaniCacheText(number,content);
-    }catch(e){
-          if(e.status===404){
-            status.textContent='این بخش توسط مدیر منتشر نشده یا در دسترس نیست.';
-            article.textContent='';
-            return;
-          }
-          console.warn('Online chapter unavailable; trying offline copy.',e);
-        }
-  }
-  if(!content.trim())content=faravaniReadCache(number);
-  if(!content.trim()){
+
+  var content=faravaniReadCache(number);
+  if(content.trim()){
+    article.textContent=content;
+    status.textContent='متن ذخیره‌شده نمایش داده شد.';
+  }else{
     try{
       content=await faravaniLocalText(number);
-      if(content.trim())faravaniCacheText(number,content);
+      if(request!==faravaniOpenChapterRequest)return;
+      if(content.trim()){
+        faravaniCacheText(number,content);
+        article.textContent=content;
+        status.textContent='نسخه آفلاین نمایش داده شد.';
+      }
     }catch(e){
-      status.textContent=e.message||'متن این بخش در دسترس نیست.';
-      return;
+      if(request!==faravaniOpenChapterRequest)return;
+      status.textContent='نسخه آفلاین در دسترس نیست؛ در حال بررسی نسخه آنلاین...';
     }
   }
-  if(!content.trim()){status.textContent='متن این بخش خالی است.';return;}
-  article.textContent=content;
-  status.textContent=token?'متن آماده شد؛ نسخه دریافت‌شده برای مطالعه آفلاین ذخیره شد.':'نسخه آفلاین کتاب نمایش داده می‌شود.';
+
+  if(!token)return;
+  api('/api/books/'+faravaniBookId+'/chapters/'+number,null,'GET')
+    .then(function(online){
+      if(request!==faravaniOpenChapterRequest)return;
+      var fresh=online&&online.data&&online.data.body_text||'';
+      if(!fresh.trim())return;
+      faravaniCacheText(number,fresh);
+      article.textContent=fresh;
+      status.textContent='متن به‌روز شد و برای مطالعه آفلاین ذخیره شد.';
+    })
+    .catch(function(e){
+      if(request!==faravaniOpenChapterRequest)return;
+      console.warn('Online chapter refresh unavailable:',e);
+      if(article.textContent.trim()){
+        status.textContent='نسخه ذخیره‌شده کتاب نمایش داده می‌شود.';
+      }else if(e.status===404){
+        status.textContent='این بخش هنوز توسط مدیر روی سرور منتشر نشده و نسخه آفلاین هم در دسترس نیست.';
+      }else{
+        status.textContent='متن این بخش در دسترس نیست؛ اتصال اینترنت را بررسی کنید.';
+      }
+    });
 }
 
 // Admin: import only missing chapters, then edit and publish individual chapters.
