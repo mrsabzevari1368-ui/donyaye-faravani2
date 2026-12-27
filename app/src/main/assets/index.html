@@ -58,7 +58,33 @@
 </div>
 <div class="card"><div id="gameMessage">برای شروع بازی، تاس بیندازید.</div><button class="primary roll-control" id="rollBtn" onclick="rollDice()"><span class="dice-cube" id="diceCube" aria-hidden="true">⚄</span><span>انداختن تاس و حرکت</span></button><div class="gameactions" id="gameActions"></div><button class="muted" onclick="newGame()">شروع بازی جدید</button></div><h3>املاک شما</h3><div id="owned"></div></section>
 
-<section id="library" class="page"><h2>کتابخانه و آموزش‌ها</h2><p>دوره‌ها و فایل‌هایی که مدیر منتشر کرده است در این بخش نمایش داده می‌شوند.</p><button class="primary" onclick="loadPublishedContent()">به‌روزرسانی محتوا</button><div id="adminContentPanel" class="card" hidden><h3>مدیریت محتوای آموزشی ویژه مدیر</h3><h3>انتشار درس متنی</h3><label>عنوان درس</label><input id="textTitle" placeholder="عنوان دوره یا درس"><label>توضیح کوتاه</label><input id="textDescription" placeholder="توضیح درس"><label>متن آموزشی</label><textarea id="textBody" rows="6" placeholder="متن درس را وارد کنید..."></textarea><label>دسته‌بندی</label><select id="textCategory"><option value="course">دوره آموزشی</option><option value="text">مقاله و متن</option></select><button class="primary" onclick="createTextContent()">ذخیره درس متنی</button><h3>بارگذاری فایل آموزشی</h3><label>عنوان فایل</label><input id="fileTitle" placeholder="عنوان دوره یا فایل"><label>توضیح</label><input id="fileDescription" placeholder="توضیح برای کاربران"><label>نوع محتوا</label><select id="fileCategory"><option value="course">دوره آموزشی</option><option value="audio">فایل صوتی</option><option value="video">ویدئو</option><option value="image">تصویر</option><option value="document">فایل متنی یا PDF</option></select><label>انتخاب فایل (حداکثر ۱۰۰ مگابایت)</label><input id="contentFile" type="file" accept=".txt,.pdf,.doc,.docx,.epub,audio/*,video/*,image/*"><label><input id="publishNow" type="checkbox" checked> پس از بارگذاری برای کاربران منتشر شود</label><button class="primary" onclick="uploadContent()">بارگذاری و ذخیره محتوا</button><h3>مدیریت محتوا</h3><button onclick="loadAdminContent()">به‌روزرسانی فهرست محتوا</button><div id="contentOutput"></div></div><div id="publishedContent"><p>برای مشاهده محتوای منتشرشده وارد حساب شوید.</p></div><div id="contentViewer" class="card" hidden></div></section>
+<section id="library" class="page"><h2>کتابخانه و آموزش‌ها</h2><p>دوره‌ها و فایل‌هایی که مدیر منتشر کرده است در این بخش نمایش داده می‌شوند.</p><button class="primary" onclick="loadPublishedContent()">به‌روزرسانی محتوا</button><div id="adminContentPanel" class="card" hidden><h3>مدیریت محتوای آموزشی ویژه مدیر</h3><h3>انتشار درس متنی</h3><label>عنوان درس</label><input id="textTitle" placeholder="عنوان دوره یا درس"><label>توضیح کوتاه</label><input id="textDescription" placeholder="توضیح درس"><label>متن آموزشی</label><textarea id="textBody" rows="6" placeholder="متن درس را وارد کنید..."></textarea><label>دسته‌بندی</label><select id="textCategory"><option value="course">دوره آموزشی</option><option value="text">مقاله و متن</option></select><button class="primary" onclick="createTextContent()">ذخیره درس متنی</button><h3>بارگذاری فایل آموزشی</h3><label>عنوان فایل</label><input id="fileTitle" placeholder="عنوان دوره یا فایل"><label>توضیح</label><input id="fileDescription" placeholder="توضیح برای کاربران"><label>نوع محتوا</label><select id="fileCategory"><option value="course">دوره آموزشی</option><option value="audio">فایل صوتی</option><option value="video">ویدئو</option><option value="image">تصویر</option><option value="document">فایل متنی یا PDF</option></select><label>انتخاب فایل (حداکثر ۵۰ مگابایت)</label><input id="contentFile" type="file" accept=".txt,.pdf,.doc,.docx,.epub,audio/*,video/*,image/*"><label><input id="publishNow" type="checkbox" checked> پس از بارگذاری برای کاربران منتشر شود</label><button class="primary" onclick="uploadContent()">بارگذاری و ذخیره محتوا</button><h3>مدیریت محتوا</h3><button onclick="loadAdminContent()">به‌روزرسانی فهرست محتوا</button><div id="contentOutput"></div></div><section id="offlineBooks" class="card">
+<h3>کتابخانه اختصاصی فراوانا</h3>
+<div class="offline-book-card">
+<h3>بیندیشید و ثروتمند شوید</h3>
+<p>اثر ناپلئون هیل</p>
+<p>نسخه کامل همراه با مقدمه و ۱۵ فصل مستقل؛ قابل مطالعه بدون اینترنت.</p>
+<button class="primary" onclick="openFaravaniBook('full')">مطالعه کتاب کامل</button>
+<button onclick="openFaravaniBook('intro')">مطالعه مقدمه</button>
+<div id="faravaniBookChapters" class="book-chapter-list">در حال بارگذاری فهرست فصل‌ها...</div>
+</div>
+</section>
+<div id="faravaniPdfViewer" class="card faravani-pdf-viewer" hidden>
+<div class="pdf-viewer-heading">
+<h3 id="faravaniPdfTitle">مطالعه کتاب</h3>
+<button class="muted" onclick="closeFaravaniBook()">بستن کتاب</button>
+</div>
+<div class="pdf-toolbar">
+<button onclick="faravaniPdfPrev()">صفحه قبل</button>
+<span id="faravaniPdfPageInfo">صفحه ۰ از ۰</span>
+<button onclick="faravaniPdfNext()">صفحه بعد</button>
+<button onclick="faravaniPdfZoomOut()">−</button>
+<button onclick="faravaniPdfZoomIn()">+</button>
+</div>
+<div id="faravaniPdfStatus" role="status">برای مطالعه، یک بخش از کتاب را انتخاب کنید.</div>
+<div id="faravaniPdfPages"></div>
+</div>
+<div id="publishedContent"><p>برای مشاهده محتوای منتشرشده وارد حساب شوید.</p></div><div id="contentViewer" class="card" hidden></div></section>
 <section id="assistant" class="page">
 <h2>دستیار هوشمند فراوانی</h2>
 <p>پرسش خود را مطرح کنید؛ دستیار در صورت نیاز وب را جست‌وجو می‌کند و منابع را نمایش می‌دهد.</p>
@@ -130,9 +156,9 @@ oninput="setGameSoundVolume(this.value)">
 </section>
 
 <section id="account" class="page active"><h2>حساب کاربری</h2><div class="card"><h3>ورود و ثبت‌نام کاربران</h3><button type="button" class="muted" onclick="enterGuestMode()">ورود به‌عنوان مهمان؛ فقط دو بازی</button><button type="button" class="recovery-launch" onclick="setAuthMode('forgot')">🔐 فراموشی رمز عبور؟ بازیابی با پیامک یا ایمیل</button><div class="switch auth-switch"><button onclick="setAuthMode('register')">ثبت‌نام</button><button onclick="setAuthMode('login')">ورود</button><button onclick="setAuthMode('forgot')">بازیابی رمز</button></div><div id="registerFields">
-<label>روش تأیید حساب</label><div class="auth-method"><button type="button" class="selected" id="emailMethod" onclick="setChannel('email')">ایمیل</button><button type="button" id="smsMethod" onclick="setChannel('sms')">پیامک</button></div>
+<label>روش تأیید حساب</label><div class="auth-method"><button type="button" class="selected" id="emailMethod" onclick="setChannel('email')">ایمیل</button></div>
 <div id="emailField"><label>ایمیل</label><input id="authEmail" type="email" autocomplete="email" placeholder="name@example.com"></div>
-<div id="phoneField" hidden><label>شماره تلفن همراه با پیش‌شماره کشور</label><input id="authPhone" type="tel" autocomplete="tel" placeholder="+98912..."></div>
+
 <label>نام نمایشی</label><input id="authName" placeholder="نام شما">
 <button id="requestOtpBtn" class="primary" onclick="requestOtp()">ارسال کد تأیید</button><p id="otpTimer" class="auth-otp-timer" aria-live="polite"></p><button type="button" id="resendOtpBtn" class="muted" onclick="requestOtp()" hidden disabled>ارسال مجدد کد ثبت‌نام</button>
 <label>کد شش‌رقمی</label><input id="otpCode" inputmode="numeric" maxlength="6" placeholder="123456">
@@ -143,17 +169,17 @@ oninput="setGameSoundVolume(this.value)">
 <div id="loginFields" hidden><label>نام کاربری یا ایمیل</label><input id="loginUsername" autocomplete="username"><label>رمز عبور</label><div class="password-field"><input id="loginPassword" type="password" autocomplete="current-password"><button type="button" class="password-toggle" onclick="faravanaTogglePassword('loginPassword',this)" aria-label="نمایش رمز عبور" aria-pressed="false">◉</button></div><button class="primary" onclick="passwordLogin()">ورود با رمز عبور</button>
 <button type="button" class="text-action" onclick="toggleOtpLogin(true)">ورود با کد یک‌بارمصرف ایمیل یا پیامک</button>
 <div id="loginOtpFields" class="login-otp-box" hidden>
-<label>روش دریافت کد</label><div class="auth-method"><button type="button" id="loginEmailMethod" class="selected" onclick="setLoginOtpChannel('email')">ایمیل</button><button type="button" id="loginSmsMethod" onclick="setLoginOtpChannel('sms')">پیامک</button></div>
+<label>روش دریافت کد</label><div class="auth-method"><button type="button" id="loginEmailMethod" class="selected" onclick="setLoginOtpChannel('email')">ایمیل</button></div>
 <div id="loginOtpEmailField"><label>ایمیل حساب</label><input id="loginOtpEmail" type="email" placeholder="name@example.com"></div>
-<div id="loginOtpPhoneField" hidden><label>شماره تلفن حساب</label><input id="loginOtpPhone" type="tel" placeholder="+98912..."></div>
+
 <button id="requestLoginOtpBtn" onclick="requestLoginOtp()">ارسال کد ورود</button><p id="loginOtpTimer" class="auth-otp-timer" aria-live="polite"></p><button type="button" id="resendLoginOtpBtn" class="muted" onclick="requestLoginOtp()" hidden disabled>ارسال مجدد کد ورود</button>
 <label>کد شش‌رقمی</label><input id="loginOtpCode" inputmode="numeric" maxlength="6" placeholder="123456">
 <button class="primary" onclick="verifyLoginOtp()">تأیید کد و ورود</button>
 </div><button type="button" class="text-action" onclick="setAuthMode('forgot')">رمز عبور را فراموش کرده‌ام</button></div>
 <div id="forgotFields" hidden>
-<label>بازیابی از طریق</label><div class="auth-method"><button type="button" class="selected" id="resetEmailMethod" onclick="setResetChannel('email')">ایمیل</button><button type="button" id="resetSmsMethod" onclick="setResetChannel('sms')">پیامک</button></div>
+<label>بازیابی از طریق</label><div class="auth-method"><button type="button" class="selected" id="resetEmailMethod" onclick="setResetChannel('email')">ایمیل</button></div>
 <div id="resetEmailField"><label>ایمیل ثبت‌شده</label><input id="resetEmail" type="email" placeholder="name@example.com"></div>
-<div id="resetPhoneField" hidden><label>شماره تلفن ثبت‌شده</label><input id="resetPhone" type="tel" placeholder="+98912..."></div>
+
 <button id="requestResetOtpBtn" class="primary" onclick="requestPasswordReset()">ارسال کد بازیابی</button><p id="resetOtpTimer" class="auth-otp-timer" aria-live="polite"></p><button type="button" id="resendResetOtpBtn" class="muted" onclick="requestPasswordReset()" hidden disabled>ارسال مجدد کد بازیابی</button>
 <label>کد شش‌رقمی</label><input id="resetCode" inputmode="numeric" maxlength="6" placeholder="123456">
 <label>رمز عبور جدید</label><div class="password-field"><input id="resetPassword" type="password" autocomplete="new-password" placeholder="حداقل ۸ نویسه"><button type="button" class="password-toggle" onclick="faravanaTogglePassword('resetPassword',this)" aria-label="نمایش رمز عبور" aria-pressed="false">◉</button></div>
@@ -177,4 +203,4 @@ oninput="setGameSoundVolume(this.value)">
 </div>
 
 <h3>تنظیمات عمومی برنامه</h3><label>کلید تنظیمات پویا</label><input id="settingKey" placeholder="public.welcome"><label>مقدار (JSON)</label><textarea id="settingValue" rows="3">"به دنیای فراوانی خوش آمدید"</textarea><button onclick="saveSetting()">ذخیره تنظیمات</button><button class="muted" onclick="logout()">خروج مدیر</button><div id="adminOutput"></div></div></section>
-</main><nav><button onclick="show('home')">⌂ خانه</button><button onclick="show('account')">ورود / حساب</button><button onclick="show('progress')">▦ مسیر</button><button onclick="show('monopoly')">🎲 بازی</button><button onclick="show('settings')">⚙ تنظیمات</button></nav><div id="toast" class="toast"></div><script src="three/three.min.js"></script><script src="three/board3d.js"></script><script src="app.js"></script></body></html>
+</main><nav><button onclick="show('home')">⌂ خانه</button><button onclick="show('account')">ورود / حساب</button><button onclick="show('progress')">▦ مسیر</button><button onclick="show('monopoly')">🎲 بازی</button><button onclick="show('settings')">⚙ تنظیمات</button></nav><div id="toast" class="toast"></div><script src="three/three.min.js"></script><script src="three/board3d.js"></script><script src="pdfjs/build/pdf.min.js"></script><script src="app.js"></script></body></html>

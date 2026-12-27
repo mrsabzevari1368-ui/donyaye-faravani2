@@ -1,6 +1,47 @@
 const $=id=>document.getElementById(id);const fa=n=>Number(n||0).toLocaleString(localStorage.getItem('df_lang')==='en'?'en-US':'fa-IR');
 const store={get(){try{return JSON.parse(localStorage.getItem('df5')||'{}')}catch(e){return{}}},set(k,v){const d=this.get();d[k]=v;localStorage.setItem('df5',JSON.stringify(d));}};
-let data=store.get();data.transactions=data.transactions||[];data.notes=data.notes||[];data.days=data.days||{};data.score=data.score||0;data.period=data.period||100;data.dailyAmount=Number(data.dailyAmount||0);data.dreams=data.dreams||[];data.gratitude=data.gratitude||[];data.gratitude21=data.gratitude21||[];data.game=data.game||null;let pendingPurchasePhoto=null;let channel='email',token=localStorage.getItem('df_token')||'',role=localStorage.getItem('df_role')||'user';
+function readAuthToken(){
+  if(window.NativeAuth&&window.NativeAuth.getAuthToken){
+    try{
+      const nativeToken=window.NativeAuth.getAuthToken();
+      if(nativeToken)return nativeToken;
+      const legacyToken=localStorage.getItem('df_token')||'';
+      if(legacyToken&&window.NativeAuth.saveAuthToken(legacyToken)){
+        localStorage.removeItem('df_token');
+        return legacyToken;
+      }
+      return '';
+    }catch(e){
+      console.error('Secure token storage unavailable:',e);
+      return '';
+    }
+  }
+  return localStorage.getItem('df_token')||'';
+}
+function persistAuthToken(value){
+  token=value||'';
+  if(window.NativeAuth&&window.NativeAuth.saveAuthToken){
+    if(!window.NativeAuth.saveAuthToken(token)){
+      throw new Error('ذخیره امن نشست انجام نشد؛ لطفاً دوباره تلاش کنید.');
+    }
+    localStorage.removeItem('df_token');
+    return;
+  }
+  if(token)localStorage.setItem('df_token',token);
+  else localStorage.removeItem('df_token');
+}
+function clearAuthToken(){
+  token='';
+  try{
+    if(window.NativeAuth&&window.NativeAuth.clearAuthToken){
+      window.NativeAuth.clearAuthToken();
+    }
+  }catch(e){
+    console.error('Secure token removal failed:',e);
+  }
+  localStorage.removeItem('df_token');
+}
+let data=store.get();data.transactions=data.transactions||[];data.notes=data.notes||[];data.days=data.days||{};data.score=data.score||0;data.period=data.period||100;data.dailyAmount=Number(data.dailyAmount||0);data.dreams=data.dreams||[];data.gratitude=data.gratitude||[];data.gratitude21=data.gratitude21||[];data.game=data.game||null;let pendingPurchasePhoto=null;let channel='email',token=readAuthToken(),role=localStorage.getItem('df_role')||'user';
 function apiBase(){return 'https://donyae-faravani-api.onrender.com'}async function api(path,body,method='POST'){
   const base=apiBase();
   if(!base)throw Error('ابتدا نشانی سرور HTTPS را در تنظیمات وارد کنید.');
@@ -29,6 +70,8 @@ function apiBase(){return 'https://donyae-faravani-api.onrender.com'}async funct
     clearTimeout(timeout);
   }
 
+  const upgradedSession=r.headers.get('X-Auth-Session-Token');
+  if(upgradedSession)persistAuthToken(upgradedSession);
   let j={};
   try{j=await r.json()}catch(e){}
   if(!r.ok){const e=Error(j.error||('خطای سرور '+r.status));e.status=r.status;e.expiresIn=j.expiresIn||0;e.payload=j;throw e;}
@@ -49,7 +92,7 @@ function saveNote(){const v=$('noteText').value.trim();if(!v)return toast('مت�
 function saveGratitude(){const v=$('gratitude').value.trim();if(!v)return toast('تمرین را بنویسید.');data.gratitude.unshift({text:v,date:new Date().toISOString()});save();$('gratitude').value='';toast('تمرین قدردانی ثبت شد.')}function completeMind(){data.score+=5;save();toast('۵ امتیاز تمرین ذهنی دریافت کردید.')}
 function renderRewards(){$('rewardScore').textContent=fa(data.score);$('rewardList').innerHTML=[10,50,100,250].map(n=>`<div class="entry">${n} امتیاز — ${data.score>=n?'دریافت‌شده':'قفل'}</div>`).join('');$('dreamList').innerHTML=data.dreams.map(x=>`<div class="entry">🌟 ${esc(x)}</div>`).join('')}function addDream(){const v=$('dreamInput').value.trim();if(!v)return;data.dreams.push(v);$('dreamInput').value='';save();renderRewards()}
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-function setChannel(c){channel=c;$('emailField').hidden=c!=='email';$('phoneField').hidden=c!=='sms';$('authMsg').textContent='روش ورود: '+(c==='email'?'ایمیل':'پیامک')}
+function setChannel(c){channel='email';$('emailField').hidden=false;$('emailMethod').classList.add('selected');$('authMsg').textContent='روش تأیید: ایمیل'}
 let serverCheckPromise=null;
 
 function checkServer(){
@@ -137,10 +180,10 @@ async function loadPublicConfig(){
 }
 async function requestOtp(){try{const b={channel};if(channel==='email')b.email=$('authEmail').value.trim();else b.phone=$('authPhone').value.trim();const r=await api('/api/auth/request-otp',b);$('authMsg').textContent=r.message||'کد ارسال شد.';toast('کد تأیید ارسال شد.')}catch(e){$('authMsg').textContent=e.message;toast(e.message)}}
 async function verifyOtp(){
-  try{const b={channel,code:$('otpCode').value.trim(),name:$('authName').value.trim()};if(channel==='email')b.email=$('authEmail').value.trim();else b.phone=$('authPhone').value.trim();const r=await api('/api/auth/verify-otp',b);token=r.data.token;localStorage.setItem('df_token',token);await refreshSession();$('authMsg').textContent='ورود موفق؛ خوش آمدید '+r.data.name;toast('ورود موفق');await loadState();}
+  try{const b={channel,code:$('otpCode').value.trim(),name:$('authName').value.trim()};if(channel==='email')b.email=$('authEmail').value.trim();else b.phone=$('authPhone').value.trim();const r=await api('/api/auth/verify-otp',b);token=r.data.token;persistAuthToken(token);await refreshSession();$('authMsg').textContent='ورود موفق؛ خوش آمدید '+r.data.name;toast('ورود موفق');await loadState();}
   catch(e){$('authMsg').textContent=e.message;toast(e.message)}
 }
-function logout(){token='';role='user';localStorage.removeItem('df_token');localStorage.removeItem('df_role');currentUser=null;applyRoleUI();$('authMsg').textContent='از حساب خارج شدید.';toast('خروج انجام شد.')}async function adminLogin(){try{const r=await api('/api/auth/login',{email:$('adminEmail').value.trim(),password:$('adminPassword').value});if(r.data.role!=='admin')throw Error('این حساب دسترسی مدیر ندارد.');token=r.data.token;role='admin';localStorage.setItem('df_token',token);localStorage.setItem('df_role','admin');await refreshSession();toast('ورود مدیر موفق بود.')}catch(e){toast(e.message)}}
+function logout(){token='';role='user';clearAuthToken();localStorage.removeItem('df_role');currentUser=null;applyRoleUI();$('authMsg').textContent='از حساب خارج شدید.';toast('خروج انجام شد.')}async function adminLogin(){try{const r=await api('/api/auth/login',{email:$('adminEmail').value.trim(),password:$('adminPassword').value});if(r.data.role!=='admin')throw Error('این حساب دسترسی مدیر ندارد.');token=r.data.token;role='admin';persistAuthToken(token);localStorage.setItem('df_role','admin');await refreshSession();toast('ورود مدیر موفق بود.')}catch(e){toast(e.message)}}
 function saveDailyAmount(){const amount=Number($('dailyAmountInput').value);if(!Number.isFinite(amount)||amount<0||!Number.isSafeInteger(amount))return toast('مبلغ روزانه باید عدد صحیح و صفر یا بیشتر باشد.');data.dailyAmount=amount;store.set('dailyAmount',amount);save();updateHome();toast('مبلغ روزانه ذخیره شد.');}
 async function saveSetting(){try{const key=$('settingKey').value.trim(),value=JSON.parse($('settingValue').value);const r=await api('/api/admin/settings/'+encodeURIComponent(key),{value},'PUT');toast('تنظیمات ذخیره شد.');$('adminOutput').textContent=JSON.stringify(r.data,null,2)}catch(e){toast(e.message)}}async function loadUsers(){try{const r=await api('/api/admin/users',null,'GET');$('adminOutput').innerHTML=r.data.map(u=>`<div class="entry">${esc(u.display_name)} — ${esc(u.email||u.phone||'')} — ${esc(u.role)} ${u.disabled?'(غیرفعال)':''}</div>`).join('')}catch(e){toast(e.message)}}
 async function sendChat(){const m=$('chatInput').value.trim();if(!m)return;$('chatInput').value='';$('chatLog').innerHTML+=`<div class="bubble me">${esc(m)}</div>`;try{const r=await api('/api/ai/chat',{message:m});$('chatLog').innerHTML+=`<div class="bubble">${esc(r.data.answer)}</div>`}catch(e){$('chatLog').innerHTML+=`<div class="bubble">${esc(e.message)}</div>`}}
@@ -257,9 +300,10 @@ async function refreshSession(){
   if(!token){
     currentUser=null;
     role='user';
+    localStorage.removeItem('df_user');
     applyRoleUI();
     show(guestMode?'home':'account');
-    return;
+    return false;
   }
   try{
     const r=await api('/api/auth/me',null,'GET');
@@ -268,45 +312,77 @@ async function refreshSession(){
     guestMode=false;
     localStorage.removeItem('df_guest');
     localStorage.setItem('df_role',role);
+    localStorage.setItem('df_user',JSON.stringify(currentUser));
     applyRoleUI();
     show('home');
+    return true;
   }catch(e){
-    token='';
-    currentUser=null;
-    role='user';
-    localStorage.removeItem('df_token');
-    localStorage.removeItem('df_role');
+    // Only an explicit authentication rejection means the session was revoked.
+    // Network failures and server errors must never erase a valid saved session.
+    if(e.status===401){
+      token='';
+      currentUser=null;
+      role='user';
+      clearAuthToken();
+      localStorage.removeItem('df_role');
+      localStorage.removeItem('df_user');
+      applyRoleUI();
+      show(guestMode?'home':'account');
+      return false;
+    }
+    try{
+      currentUser=JSON.parse(localStorage.getItem('df_user')||'null');
+    }catch(_){currentUser=null;}
+    role=currentUser&&currentUser.role?currentUser.role:(localStorage.getItem('df_role')||'user');
+    guestMode=false;
     applyRoleUI();
-    show(guestMode?'home':'account');
+    show('home');
+    if($('authMsg'))$('authMsg').textContent='اتصال به سرور موقتاً برقرار نیست؛ ورود شما حفظ شده و پس از اتصال دوباره بررسی می‌شود.';
+    return false;
   }
 }
 async function verifyOtp(){
-  try{const b={channel,code:$('otpCode').value.trim(),name:$('authName').value.trim()};if(channel==='email')b.email=$('authEmail').value.trim();else b.phone=$('authPhone').value.trim();const r=await api('/api/auth/verify-otp',b);token=r.data.token;localStorage.setItem('df_token',token);await refreshSession();$('authMsg').textContent='ورود موفق؛ خوش آمدید '+r.data.name;await loadState();toast('ورود موفق');}
+  try{const b={channel,code:$('otpCode').value.trim(),name:$('authName').value.trim()};if(channel==='email')b.email=$('authEmail').value.trim();else b.phone=$('authPhone').value.trim();const r=await api('/api/auth/verify-otp',b);token=r.data.token;persistAuthToken(token);await refreshSession();$('authMsg').textContent='ورود موفق؛ خوش آمدید '+r.data.name;await loadState();toast('ورود موفق');}
   catch(e){$('authMsg').textContent=e.message;toast(e.message)}
 }
 async function adminLogin(){
-  try{const r=await api('/api/auth/login',{email:$('adminEmail').value.trim(),password:$('adminPassword').value});token=r.data.token;localStorage.setItem('df_token',token);await refreshSession();if(!currentUser||currentUser.role!=='admin')throw Error('این حساب دسترسی مدیر ندارد.');show('library');loadAdminContent();toast('ورود مدیر موفق بود.');}
-  catch(e){token='';localStorage.removeItem('df_token');currentUser=null;applyRoleUI();toast(e.message)}
+  try{
+    const r=await api('/api/auth/login',{email:$('adminEmail').value.trim(),password:$('adminPassword').value});
+    if(!r.data||r.data.role!=='admin')throw Error('این حساب دسترسی مدیر ندارد.');
+    token=r.data.token;
+    persistAuthToken(token);
+    currentUser={id:r.data.id,display_name:r.data.display_name||r.data.name||'',email:r.data.email||'',phone:r.data.phone||'',username:r.data.username||'',role:'admin'};
+    role='admin';
+    localStorage.setItem('df_role','admin');
+    localStorage.setItem('df_user',JSON.stringify(currentUser));
+    await refreshSession();
+    show('library');
+    loadAdminContent();
+    toast('ورود مدیر موفق بود.');
+  }catch(e){toast(e.message)}
 }
 function enterGuestMode(){
   token='';
   currentUser=null;
   role='user';
   guestMode=true;
-  localStorage.removeItem('df_token');
+  clearAuthToken();
   localStorage.removeItem('df_role');
   localStorage.setItem('df_guest','1');
   applyRoleUI();
   show('home');
   toast('ورود مهمان فعال شد؛ فقط دو بازی در دسترس است.');
 }
-function logout(){
+async function logout(){
+  // Revoke the server-side session when online, then always clear this device.
+  try{if(token)await api('/api/auth/logout',{},'POST');}catch(e){console.warn('Server logout could not be confirmed:',e.message);}
   token='';
   currentUser=null;
   role='user';
   guestMode=false;
-  localStorage.removeItem('df_token');
+  clearAuthToken();
   localStorage.removeItem('df_role');
+  localStorage.removeItem('df_user');
   localStorage.removeItem('df_guest');
   applyRoleUI();
   $('authMsg').textContent='از حساب خارج شدید.';
@@ -320,7 +396,7 @@ async function createTextContent(){
 }
 async function uploadContent(){
   if(!currentUser||currentUser.role!=='admin')return toast('فقط مدیر اجازه بارگذاری فایل دارد.');
-  const f=$('contentFile').files[0];if(!f)return toast('ابتدا فایل را انتخاب کنید.');if(f.size>100*1024*1024)return toast('حداکثر حجم فایل ۱۰۰ مگابایت است.');
+  const f=$('contentFile').files[0];if(!f)return toast('ابتدا فایل را انتخاب کنید.');if(f.size>50*1024*1024)return toast('حداکثر حجم فایل ۵۰ مگابایت است.');
   const fd=new FormData();fd.append('file',f);fd.append('title',$('fileTitle').value.trim()||f.name);fd.append('description',$('fileDescription').value.trim());fd.append('category',$('fileCategory').value);fd.append('published',$('publishNow').checked?'true':'false');
   try{const r=await fetch(apiBase()+'/api/admin/content',{method:'POST',headers:{Authorization:'Bearer '+token},body:fd});let j={};try{j=await r.json()}catch(e){}if(!r.ok)throw Error(j.error||('خطای سرور '+r.status));$('contentFile').value='';$('fileTitle').value='';$('fileDescription').value='';toast('فایل بارگذاری شد.');loadAdminContent();}
   catch(e){toast(e.message)}
@@ -403,13 +479,13 @@ async function openContent(id,mime){
       img.src=url;
       viewer.appendChild(img);
     }else if(mime==='application/pdf'){
-      viewer.innerHTML='<h3>مطالعه PDF</h3>';
-      const frame=document.createElement('iframe');
-      frame.title='PDF';
-      frame.style.cssText='width:100%;height:65vh;border:0';
-      frame.src=url;
-      viewer.appendChild(frame);
-    }else{
+viewer.innerHTML='<h3>فایل PDF آماده دریافت است</h3>';
+const link=document.createElement('a');
+link.href=url;
+link.download='content.pdf';
+link.textContent='دریافت فایل PDF';
+viewer.appendChild(link);
+}else{
       viewer.innerHTML='<h3>فایل آماده دریافت است</h3>';
       const link=document.createElement('a');
       link.href=url;
@@ -422,6 +498,230 @@ async function openContent(id,mime){
     toast(e.message||'خطا در باز کردن محتوا');
   }
 }
+
+// Offline Faravana book reader powered by local PDF.js.
+var faravaniBookPdf = null;
+var faravaniBookPage = 1;
+var faravaniBookScale = 1;
+var faravaniBookRenderTask = null;
+var faravaniBookLoading = false;
+var faravaniBookRenderId = 0;
+
+async function loadFaravaniBookChapters() {
+  var holder = document.getElementById('faravaniBookChapters');
+  if (!holder) return;
+
+  try {
+    var response = await fetch('books/think-and-grow-rich/فهرست_فصل‌ها.json');
+    if (!response.ok) throw Error('فهرست فصل‌ها بارگذاری نشد.');
+    var data = await response.json();
+
+    holder.innerHTML = '<h4>فهرست فصل‌ها</h4>';
+    data.chapters.forEach(function(chapter, index) {
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'book-chapter-button';
+      button.textContent = chapter.title;
+      button.addEventListener('click', function() {
+        openFaravaniBook('chapter', chapter.file, chapter.title);
+      });
+      holder.appendChild(button);
+    });
+  } catch (error) {
+    holder.textContent = error.message || 'خطا در بارگذاری فهرست فصل‌ها';
+  }
+}
+
+async function openFaravaniBook(type, file, title) {
+  faravaniBookRenderId++;
+  var viewer = document.getElementById('faravaniPdfViewer');
+  var status = document.getElementById('faravaniPdfStatus');
+  var pages = document.getElementById('faravaniPdfPages');
+  var heading = document.getElementById('faravaniPdfTitle');
+
+  if (!viewer || !status || !pages || !heading) return;
+
+  if (!window.pdfjsLib) {
+    viewer.hidden = false;
+    status.textContent = 'کتابخانه نمایش PDF بارگذاری نشده است.';
+    return;
+  }
+
+  var base = 'books/think-and-grow-rich/';
+  var path = type === 'full'
+    ? base + 'کتاب_کامل_با_مقدمه.pdf'
+    : type === 'intro'
+      ? base + 'مقدمه_سه_صفحه‌ای.pdf'
+      : base + file;
+
+  var label = type === 'full'
+    ? 'بیندیشید و ثروتمند شوید؛ کتاب کامل'
+    : type === 'intro'
+      ? 'مقدمه کتاب'
+      : title || 'مطالعه فصل';
+
+  viewer.hidden = false;
+  heading.textContent = label;
+  status.textContent = 'در حال بارگذاری کتاب...';
+  pages.innerHTML = '';
+  viewer.scrollIntoView({ behavior: 'smooth' });
+
+  try {
+    if (faravaniBookRenderTask) {
+      try { faravaniBookRenderTask.cancel(); } catch (e) {}
+      faravaniBookRenderTask = null;
+    }
+    if (faravaniBookPdf) {
+      try { faravaniBookPdf.destroy(); } catch (e) {}
+      faravaniBookPdf = null;
+    }
+
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc =
+      new URL('pdfjs/build/pdf.worker.min.js', document.baseURI).toString();
+
+    var loadingTask = window.pdfjsLib.getDocument({
+      url: encodeURI(path),
+      cMapUrl: new URL('pdfjs/cmaps/', document.baseURI).toString(),
+      cMapPacked: true,
+      standardFontDataUrl: new URL('pdfjs/standard_fonts/', document.baseURI).toString()
+    });
+
+    faravaniBookPdf = await loadingTask.promise;
+    faravaniBookPage = 1;
+    faravaniBookScale = 1;
+    status.textContent = 'کتاب آماده مطالعه است.';
+    await renderFaravaniBookPage();
+  } catch (error) {
+    status.textContent = 'باز کردن PDF ناموفق بود: ' + (error.message || 'خطای ناشناخته');
+  }
+}
+
+async function renderFaravaniBookPage() {
+  var doc = faravaniBookPdf;
+  if (!doc) return;
+
+  var requestId = ++faravaniBookRenderId;
+
+  if (faravaniBookRenderTask) {
+    try { faravaniBookRenderTask.cancel(); } catch (e) {}
+    faravaniBookRenderTask = null;
+  }
+
+  var status = document.getElementById('faravaniPdfStatus');
+  var pages = document.getElementById('faravaniPdfPages');
+  if (!pages) return;
+
+  faravaniBookLoading = true;
+
+  try {
+    var requestedPage = faravaniBookPage;
+    var page = await doc.getPage(requestedPage);
+
+    if (requestId !== faravaniBookRenderId || doc !== faravaniBookPdf) return;
+
+    var availableWidth = Math.max(260, pages.clientWidth - 16);
+    var initialViewport = page.getViewport({ scale: 1 });
+    var fitScale = availableWidth / initialViewport.width;
+    var scale = Math.max(0.5, Math.min(2.5, fitScale * faravaniBookScale));
+    var viewport = page.getViewport({ scale: scale });
+    var ratio = Math.min(window.devicePixelRatio || 1, 2);
+
+    var canvas = document.createElement('canvas');
+    var context = canvas.getContext('2d');
+    canvas.width = Math.floor(viewport.width * ratio);
+    canvas.height = Math.floor(viewport.height * ratio);
+    canvas.style.width = Math.floor(viewport.width) + 'px';
+    canvas.style.height = Math.floor(viewport.height) + 'px';
+    canvas.style.maxWidth = '100%';
+    canvas.style.display = 'block';
+    canvas.style.margin = '12px auto';
+    canvas.style.background = '#fff';
+    canvas.style.boxShadow = '0 2px 12px #0002';
+
+    if (requestId !== faravaniBookRenderId || doc !== faravaniBookPdf) return;
+
+    pages.innerHTML = '';
+    pages.appendChild(canvas);
+
+    var transform = ratio !== 1 ? [ratio, 0, 0, ratio, 0, 0] : null;
+    var task = page.render({
+      canvasContext: context,
+      viewport: viewport,
+      transform: transform
+    });
+
+    faravaniBookRenderTask = task;
+    await task.promise;
+
+    if (requestId !== faravaniBookRenderId || doc !== faravaniBookPdf) return;
+
+    faravaniBookRenderTask = null;
+
+    var info = document.getElementById('faravaniPdfPageInfo');
+    if (info) {
+      info.textContent = 'صفحه ' + requestedPage + ' از ' + doc.numPages;
+    }
+    if (status) {
+      status.textContent = 'برای ورق زدن از دکمه‌های بالا استفاده کنید.';
+    }
+  } catch (error) {
+    if (
+      requestId === faravaniBookRenderId &&
+      error &&
+      error.name !== 'RenderingCancelledException' &&
+      status
+    ) {
+      status.textContent = 'نمایش صفحه با خطا روبه‌رو شد: ' + error.message;
+    }
+  } finally {
+    if (requestId === faravaniBookRenderId) {
+      faravaniBookLoading = false;
+      faravaniBookRenderTask = null;
+    }
+  }
+}
+
+function faravaniPdfPrev() {
+  if (!faravaniBookPdf || faravaniBookPage <= 1) return;
+  faravaniBookPage--;
+  renderFaravaniBookPage();
+}
+
+function faravaniPdfNext() {
+  if (!faravaniBookPdf || faravaniBookPage >= faravaniBookPdf.numPages) return;
+  faravaniBookPage++;
+  renderFaravaniBookPage();
+}
+
+function faravaniPdfZoomIn() {
+  if (!faravaniBookPdf) return;
+  faravaniBookScale = Math.min(2.5, faravaniBookScale + 0.15);
+  renderFaravaniBookPage();
+}
+
+function faravaniPdfZoomOut() {
+  if (!faravaniBookPdf) return;
+  faravaniBookScale = Math.max(0.6, faravaniBookScale - 0.15);
+  renderFaravaniBookPage();
+}
+
+function closeFaravaniBook() {
+  faravaniBookRenderId++;
+  var viewer = document.getElementById('faravaniPdfViewer');
+  if (faravaniBookRenderTask) {
+    try { faravaniBookRenderTask.cancel(); } catch (e) {}
+    faravaniBookRenderTask = null;
+  }
+  if (faravaniBookPdf) {
+    try { faravaniBookPdf.destroy(); } catch (e) {}
+    faravaniBookPdf = null;
+  }
+  faravaniBookLoading = false;
+  if (viewer) viewer.hidden = true;
+}
+
+document.addEventListener('DOMContentLoaded', loadFaravaniBookChapters);
+
 // Do not trust the saved role label. The server verifies the token and returns the authoritative role.
 applyRoleUI();if(token)refreshSession();
 
@@ -432,8 +732,8 @@ const UI_TRANSLATIONS={
 'ثبت ورودی و خروجی روزانه و محاسبه موجودی تجمعی':'Record daily income and expenses and calculate your running balance','نوع تراکنش':'Transaction type','ورودی پول':'Income','خروجی پول':'Expense','مبلغ (تومان)':'Amount (Toman)','مثلاً ۱۰۰۰۰۰۰':'e.g. 1,000,000','شرح':'Description','شرح تراکنش':'Transaction description','ثبت تراکنش':'Save transaction','تاریخچه تراکنش‌ها':'Transaction history','هنوز تراکنشی ثبت نشده است.':'No transactions have been recorded yet.',
 'برنامه رشد شخصی':'Personal growth plan','انتخاب دوره ۳۰ روزه':'Choose 30-day program','انتخاب دوره ۶۰ روزه':'Choose 60-day program','انتخاب دوره ۹۰ روزه':'Choose 90-day program','انتخاب دوره ۱۰۰ روزه':'Choose 100-day program','ثبت انجام تمرین امروز (+۱۰ امتیاز)':'Mark today’s exercise complete (+10 points)','یادداشت امروز...':'Today’s note...','ذخیره یادداشت':'Save note','تمرین قدردانی':'Gratitude Practice','سه چیزی را که امروز بابت آن‌ها سپاسگزار هستید بنویسید.':'Write three things you are grateful for today.','ثبت تمرین':'Save exercise','تأکید مثبت روزانه':'Daily positive affirmation','من شایسته رشد، آرامش و فرصت‌های تازه هستم.':'I deserve growth, peace, and new opportunities.','انجام شد':'Done','امتیاز شما:':'Your score:','اهداف و آرزوها':'Goals & dreams','هدف یا آرزوی شما':'Your goal or dream','افزودن به فهرست آرزوها':'Add to dream list',
 'بازی املاک؛ رقابت خرید و توسعه':'Property game: buy and develop','نسخه مستقل با تاس، خرید ملک، اجاره، کارت رویداد، زندان و توسعه خانه و هتل.':'An independent game with dice, property purchases, rent, event cards, jail, and house and hotel upgrades.','دارایی شما:':'Your cash:','دارایی رقیب:':'Rival cash:','نوبت:':'Turn:','شما':'You','رقیب':'Rival','برای شروع بازی، تاس بیندازید.':'Roll the dice to start the game.','🎲 انداختن تاس':'🎲 Roll dice','شروع بازی جدید':'Start a new game','املاک شما':'Your properties','کتابخانه و آموزش‌ها':'Library & learning','دوره‌ها و فایل‌هایی که مدیر منتشر کرده است در این بخش نمایش داده می‌شوند.':'Courses and files published by the administrator appear here.','به‌روزرسانی محتوا':'Refresh content','برای مشاهده محتوای منتشرشده وارد حساب شوید.':'Sign in to view published content.','دستیار هوشمند فراوانی':'Abundance AI assistant','برای استفاده از دستیار، سرور و کلید API باید توسط مدیر پیکربندی شده باشد.':'The server and API key must be configured by the administrator to use the assistant.','پیام خود را بنویسید...':'Write your message...','ارسال پیام':'Send message',
-'حساب کاربری':'Account','زبان برنامه / App language':'App language','فارسی':'Persian','ورود و ثبت‌نام کاربران':'User sign-in & registration','ایمیل':'Email','پیامک':'SMS','شماره با پیش‌شماره کشور':'Phone number with country code','نام نمایشی (برای ثبت‌نام)':'Display name (for registration)','نام شما':'Your name','ارسال کد تأیید':'Send verification code','کد شش‌رقمی':'Six-digit code','تأیید کد و ورود':'Verify code & sign in','خروج از حساب':'Sign out','ورود مدیر':'Administrator sign-in','این بخش فقط برای حسابی است که نقش مدیر آن در سرور ثبت شده باشد.':'Only an account assigned the administrator role on the server can use this section.','ایمیل مدیر':'Administrator email','رمز مدیر':'Administrator password','ورود به پنل مدیریت':'Open admin panel','وضعیت ورود: مهمان':'Signed out: Guest','پنل اختصاصی مدیر':'Administrator dashboard','فقط مدیر می‌تواند دوره و محتوای عمومی اضافه، ویرایش، منتشر یا حذف کند.':'Only the administrator can add, edit, publish, or delete courses and public content.','انتشار درس متنی':'Publish a text lesson','عنوان درس':'Lesson title','عنوان دوره یا درس':'Course or lesson title','توضیح کوتاه':'Short description','توضیح درس':'Lesson description','متن آموزشی':'Lesson content','متن درس را وارد کنید...':'Enter lesson text...','دسته‌بندی':'Category','دوره آموزشی':'Course','مقاله و متن':'Article / text','ذخیره درس متنی':'Save text lesson','بارگذاری فایل آموزشی':'Upload learning material','عنوان فایل':'File title','توضیح':'Description','توضیح برای کاربران':'Description for users','نوع محتوا':'Content type','فایل صوتی':'Audio','ویدئو':'Video','تصویر':'Image','فایل متنی یا PDF':'Text file or PDF','انتخاب فایل (حداکثر ۱۰۰ مگابایت)':'Choose file (up to 100 MB)','پس از بارگذاری برای کاربران منتشر شود':'Publish for users after upload','بارگذاری و ذخیره محتوا':'Upload and save content','مدیریت محتوا':'Content management','به‌روزرسانی فهرست محتوا':'Refresh content list','تنظیمات عمومی برنامه':'General app settings','کلید تنظیمات پویا':'Dynamic setting key','مقدار (JSON)':'Value (JSON)','"به فراوانا خوش آمدید"':'"Welcome to Faravana"','ذخیره تنظیمات':'Save settings','خروج مدیر':'Administrator sign out','⌂ خانه':'⌂ Home','▦ مسیر':'▦ Journey','🎲 بازی':'🎲 Game','☷ حساب':'☷ Account',
-'مبلغ معتبر وارد کنید.':'Enter a valid amount.','تراکنش ثبت شد.':'Transaction saved.','دوره انتخابی:':'Selected program:','روزهای تکمیل‌شده:':'Completed days:','روز بعدی:':'Next day:','هنوز تمرینی ثبت نشده است.':'No exercises have been completed yet.','متنی وارد کنید.':'Enter some text.','یادداشت ذخیره شد.':'Note saved.','تمرین را بنویسید.':'Write your exercise.','تمرین قدردانی ثبت شد.':'Gratitude exercise saved.','۵ امتیاز تمرین ذهنی دریافت کردید.':'You earned 5 mind-exercise points.','بازی آغاز شد؛ تاس بیندازید.':'The game has started; roll the dice.','بازی جدید شروع شد.':'A new game has started.','هنوز ملکی ندارید.':'You do not own any properties yet.','ساخت خانه':'Build house','رهن ملک':'Mortgage property','خرید ملک':'Buy property','رد خرید':'Pass','شرایط خرید فراهم نیست.':'Purchase conditions are not met.','انتقال به بازداشتگاه!':'Sent to jail!','مالیات شهری:':'City tax:','مالیات لوکس:':'Luxury tax:','ملک خریداری شد.':'Property purchased.','از خرید ملک صرف‌نظر کردید.':'You passed on the property.','بازی تمام شد.':'Game over.','بازی به دلیل ورشکستگی پایان یافت.':'The game ended due to bankruptcy.','برای ساخت خانه باید مالک ملک باشید و ۱۰۰ واحد داشته باشید.':'You must own the property and have 100 units to build a house.','ملک به رهن گذاشته شد.':'Property mortgaged.','فقط مدیر اجازه انتشار محتوا دارد.':'Only the administrator can publish content.','فقط مدیر اجازه بارگذاری فایل دارد.':'Only the administrator can upload files.','ابتدا فایل را انتخاب کنید.':'Choose a file first.','حداکثر حجم فایل ۱۰۰ مگابایت است.':'Maximum file size is 100 MB.','فایل بارگذاری شد.':'File uploaded.','منتشرشده':'Published','پیش‌نویس':'Draft','بدون توضیح':'No description','لغو انتشار':'Unpublish','انتشار':'Publish','ویرایش عنوان':'Edit details','حذف':'Delete','هنوز محتوایی ثبت نشده است.':'No content has been added yet.','محتوا منتشر شد.':'Content published.','انتشار محتوا لغو شد.':'Content unpublished.','عنوان جدید محتوا:':'New content title:','توضیح جدید محتوا (برای خالی‌کردن بدون متن بماند):':'New description (leave blank to clear):','دسته‌بندی (course, text, audio, video, image, document):':'Category (course, text, audio, video, image, document):','اطلاعات محتوا ویرایش شد.':'Content details updated.','این محتوا برای همه کاربران حذف شود؟':'Delete this content for all users?','محتوا حذف شد.':'Content deleted.','متن درس پیدا نشد.':'Lesson text not found.','پخش فایل صوتی':'Audio player','پخش ویدئو':'Video player','نمایش تصویر':'Image viewer','مطالعه PDF':'Read PDF','فایل آماده دریافت است':'File ready to download','دریافت فایل':'Download file','از حساب خارج شدید.':'You have signed out.','خروج انجام شد.':'Signed out.','ورود مدیر موفق بود.':'Administrator signed in successfully.','ورود موفق':'Sign-in successful','کد تأیید ارسال شد.':'Verification code sent.','روش ورود:':'Sign-in method:','کد ارسال شد.':'Code sent.','تنظیمات ذخیره شد.':'Settings saved.','محتوا پیدا نشد.':'Content not found.','دریافت فایل انجام نشد.':'File download failed.','سرور آنلاین':'Server online','خطای سرور ':'Server error ',
+'حساب کاربری':'Account','زبان برنامه / App language':'App language','فارسی':'Persian','ورود و ثبت‌نام کاربران':'User sign-in & registration','ایمیل':'Email','پیامک':'SMS','شماره با پیش‌شماره کشور':'Phone number with country code','نام نمایشی (برای ثبت‌نام)':'Display name (for registration)','نام شما':'Your name','ارسال کد تأیید':'Send verification code','کد شش‌رقمی':'Six-digit code','تأیید کد و ورود':'Verify code & sign in','خروج از حساب':'Sign out','ورود مدیر':'Administrator sign-in','این بخش فقط برای حسابی است که نقش مدیر آن در سرور ثبت شده باشد.':'Only an account assigned the administrator role on the server can use this section.','ایمیل مدیر':'Administrator email','رمز مدیر':'Administrator password','ورود به پنل مدیریت':'Open admin panel','وضعیت ورود: مهمان':'Signed out: Guest','پنل اختصاصی مدیر':'Administrator dashboard','فقط مدیر می‌تواند دوره و محتوای عمومی اضافه، ویرایش، منتشر یا حذف کند.':'Only the administrator can add, edit, publish, or delete courses and public content.','انتشار درس متنی':'Publish a text lesson','عنوان درس':'Lesson title','عنوان دوره یا درس':'Course or lesson title','توضیح کوتاه':'Short description','توضیح درس':'Lesson description','متن آموزشی':'Lesson content','متن درس را وارد کنید...':'Enter lesson text...','دسته‌بندی':'Category','دوره آموزشی':'Course','مقاله و متن':'Article / text','ذخیره درس متنی':'Save text lesson','بارگذاری فایل آموزشی':'Upload learning material','عنوان فایل':'File title','توضیح':'Description','توضیح برای کاربران':'Description for users','نوع محتوا':'Content type','فایل صوتی':'Audio','ویدئو':'Video','تصویر':'Image','فایل متنی یا PDF':'Text file or PDF','انتخاب فایل (حداکثر ۵۰ مگابایت)':'Choose file (up to 50 MB)','پس از بارگذاری برای کاربران منتشر شود':'Publish for users after upload','بارگذاری و ذخیره محتوا':'Upload and save content','مدیریت محتوا':'Content management','به‌روزرسانی فهرست محتوا':'Refresh content list','تنظیمات عمومی برنامه':'General app settings','کلید تنظیمات پویا':'Dynamic setting key','مقدار (JSON)':'Value (JSON)','"به فراوانا خوش آمدید"':'"Welcome to Faravana"','ذخیره تنظیمات':'Save settings','خروج مدیر':'Administrator sign out','⌂ خانه':'⌂ Home','▦ مسیر':'▦ Journey','🎲 بازی':'🎲 Game','☷ حساب':'☷ Account',
+'مبلغ معتبر وارد کنید.':'Enter a valid amount.','تراکنش ثبت شد.':'Transaction saved.','دوره انتخابی:':'Selected program:','روزهای تکمیل‌شده:':'Completed days:','روز بعدی:':'Next day:','هنوز تمرینی ثبت نشده است.':'No exercises have been completed yet.','متنی وارد کنید.':'Enter some text.','یادداشت ذخیره شد.':'Note saved.','تمرین را بنویسید.':'Write your exercise.','تمرین قدردانی ثبت شد.':'Gratitude exercise saved.','۵ امتیاز تمرین ذهنی دریافت کردید.':'You earned 5 mind-exercise points.','بازی آغاز شد؛ تاس بیندازید.':'The game has started; roll the dice.','بازی جدید شروع شد.':'A new game has started.','هنوز ملکی ندارید.':'You do not own any properties yet.','ساخت خانه':'Build house','رهن ملک':'Mortgage property','خرید ملک':'Buy property','رد خرید':'Pass','شرایط خرید فراهم نیست.':'Purchase conditions are not met.','انتقال به بازداشتگاه!':'Sent to jail!','مالیات شهری:':'City tax:','مالیات لوکس:':'Luxury tax:','ملک خریداری شد.':'Property purchased.','از خرید ملک صرف‌نظر کردید.':'You passed on the property.','بازی تمام شد.':'Game over.','بازی به دلیل ورشکستگی پایان یافت.':'The game ended due to bankruptcy.','برای ساخت خانه باید مالک ملک باشید و ۱۰۰ واحد داشته باشید.':'You must own the property and have 100 units to build a house.','ملک به رهن گذاشته شد.':'Property mortgaged.','فقط مدیر اجازه انتشار محتوا دارد.':'Only the administrator can publish content.','فقط مدیر اجازه بارگذاری فایل دارد.':'Only the administrator can upload files.','ابتدا فایل را انتخاب کنید.':'Choose a file first.','حداکثر حجم فایل ۵۰ مگابایت است.':'Maximum file size is 50 MB.','فایل بارگذاری شد.':'File uploaded.','منتشرشده':'Published','پیش‌نویس':'Draft','بدون توضیح':'No description','لغو انتشار':'Unpublish','انتشار':'Publish','ویرایش عنوان':'Edit details','حذف':'Delete','هنوز محتوایی ثبت نشده است.':'No content has been added yet.','محتوا منتشر شد.':'Content published.','انتشار محتوا لغو شد.':'Content unpublished.','عنوان جدید محتوا:':'New content title:','توضیح جدید محتوا (برای خالی‌کردن بدون متن بماند):':'New description (leave blank to clear):','دسته‌بندی (course, text, audio, video, image, document):':'Category (course, text, audio, video, image, document):','اطلاعات محتوا ویرایش شد.':'Content details updated.','این محتوا برای همه کاربران حذف شود؟':'Delete this content for all users?','محتوا حذف شد.':'Content deleted.','متن درس پیدا نشد.':'Lesson text not found.','پخش فایل صوتی':'Audio player','پخش ویدئو':'Video player','نمایش تصویر':'Image viewer','مطالعه PDF':'Read PDF','فایل آماده دریافت است':'File ready to download','دریافت فایل':'Download file','از حساب خارج شدید.':'You have signed out.','خروج انجام شد.':'Signed out.','ورود مدیر موفق بود.':'Administrator signed in successfully.','ورود موفق':'Sign-in successful','کد تأیید ارسال شد.':'Verification code sent.','روش ورود:':'Sign-in method:','کد ارسال شد.':'Code sent.','تنظیمات ذخیره شد.':'Settings saved.','محتوا پیدا نشد.':'Content not found.','دریافت فایل انجام نشد.':'File download failed.','سرور آنلاین':'Server online','خطای سرور ':'Server error ',
 'شروع':'Start','خیابان بهار':'Spring Street','صندوق شانس':'Chance Chest','خیابان لاله':'Tulip Street','مالیات شهری':'City Tax','ایستگاه شمال':'North Station','خیابان سرو':'Cypress Street','کارت رویداد':'Event Card','خیابان نسترن':'Wild Rose Street','خیابان ارغوان':'Judas Tree Street','بازداشتگاه':'Jail','خیابان دریا':'Sea Street','شرکت انرژی':'Energy Company','خیابان ساحل':'Coast Street','خیابان باران':'Rain Street','ایستگاه شرق':'East Station','خیابان سپیدار':'Poplar Street','خیابان یاس':'Jasmine Street','خیابان آفتاب':'Sunshine Street','پارک آزاد':'Free Parking','خیابان نیلوفر':'Water Lily Street','خیابان کوهستان':'Mountain Street','خیابان جنگل':'Forest Street','ایستگاه جنوب':'South Station','خیابان نارون':'Elm Street','خیابان رز':'Rose Street','شرکت آب':'Water Company','خیابان چشمه':'Spring Street','برو به بازداشتگاه':'Go to Jail','خیابان الماس':'Diamond Street','خیابان کهکشان':'Galaxy Street','خیابان ستاره':'Star Street','ایستگاه غرب':'West Station','خیابان قصر':'Palace Street','مالیات لوکس':'Luxury Tax','خیابان فراوانی':'Abundance Street',
 'تراکنش':'Transaction','دریافت‌شده':'Earned','قفل':'Locked','محتوا':'Content','فایل':'File','دوره':'Program','درس':'Lesson','واردشده:':'Signed in:','نقش:':'Role:','مدیر':'Administrator','کاربر':'User','محتوا برای کاربران منتشر شده است.':'Content is published for users.','ثبت انجام تمرین امروز':'Mark today’s exercise complete','دوره انتخابی:':'Selected program:','روزهای تکمیل‌شده:':'Completed days:','روز بعدی:':'Next day:','روزهای ثبت‌شده:':'Completed days:','مجموع ورودی‌های ثبت‌شده':'Total recorded income','ورودی':'Income','خروجی':'Expense','خانه':'Home','موجودی':'Balance','تومان':'Toman','شما':'You','رقیب':'Rival','به فراوانا خوش آمدید':'Welcome to Faravana','آفلاین':'Offline','سرور آنلاین':'Server online','سرور در دسترس نیست':'Server unavailable'
 };
@@ -547,9 +847,11 @@ let lastServerRecheck=0;
 
 function recheckServerOnReturn(){
   const now=Date.now();
-  if(now-lastServerRecheck<20000)return;
-  lastServerRecheck=now;
-  checkServer();
+  if(now-lastServerRecheck>=20000){
+    lastServerRecheck=now;
+    checkServer();
+  }
+  if(token)refreshSession();
 }
 
 window.addEventListener('online',()=>{
@@ -590,9 +892,9 @@ function addTransaction(){if($('txType').value!=='in')return toast('هزینه�
 function saveDailyAmount(){const amount=Number($('dailyAmountInput').value);if(!Number.isFinite(amount)||amount<0||!Number.isSafeInteger(amount))return toast('مبلغ روزانه باید عدد صحیح و صفر یا بیشتر باشد.');data.dailyAmount=amount;data.dailyCurrency=$('dailyCurrency')?$('dailyCurrency').value:'IRT';store.set('dailyAmount',amount);store.set('dailyCurrency',data.dailyCurrency);save();updateHome();toast('مبلغ پایه روزانه ذخیره شد.');}
 // Restore a running challenge before the user can start another one.
 function setAuthMode(mode){window.authMode=mode;$('registerFields').hidden=mode!=='register';$('loginFields').hidden=mode!=='login';$('authMsg').textContent=mode==='register'?'ثبت‌نام با تأیید ایمیل و انتخاب رمز عبور':'ورود با نام کاربری و رمز عبور';}
-async function passwordLogin(){try{const r=await api('/api/auth/login',{username:$('loginUsername').value.trim(),password:$('loginPassword').value});token=r.data.token;localStorage.setItem('df_token',token);await refreshSession();await loadState();$('authMsg').textContent='ورود موفق؛ سوابق شما بارگذاری شد.';toast('خوش آمدید.');}catch(e){$('authMsg').textContent=e.message;toast(e.message)}}
+async function passwordLogin(){try{const r=await api('/api/auth/login',{username:$('loginUsername').value.trim(),password:$('loginPassword').value});token=r.data.token;persistAuthToken(token);await refreshSession();await loadState();$('authMsg').textContent='ورود موفق؛ سوابق شما بارگذاری شد.';toast('خوش آمدید.');}catch(e){$('authMsg').textContent=e.message;toast(e.message)}}
 async function requestOtp(){try{const email=$('authEmail').value.trim();if(!email)return toast('ایمیل را وارد کنید.');const r=await api('/api/auth/request-otp',{channel:'email',email,mode:'register'});$('authMsg').textContent=r.message||'کد ارسال شد.';toast('کد تأیید به ایمیل ارسال شد.')}catch(e){$('authMsg').textContent=e.message;toast(e.message)}}
-async function verifyOtp(){try{const email=$('authEmail').value.trim(),code=$('otpCode').value.trim(),username=$('newUsername').value.trim(),password=$('newPassword').value;if(username.length<3||password.length<8)return toast('نام کاربری حداقل ۳ و رمز عبور حداقل ۸ نویسه باشد.');const r=await api('/api/auth/verify-otp',{channel:'email',email,code,name:$('authName').value.trim()});token=r.data.token;localStorage.setItem('df_token',token);const saved=await api('/api/auth/set-password',{username,password});token=saved.data.token||token;localStorage.setItem('df_token',token);await refreshSession();await loadState();$('authMsg').textContent='ثبت‌نام و ورود با موفقیت انجام شد.';toast('حساب شما ایجاد شد.');}catch(e){$('authMsg').textContent=e.message;toast(e.message)}}
+async function verifyOtp(){try{const email=$('authEmail').value.trim(),code=$('otpCode').value.trim(),username=$('newUsername').value.trim(),password=$('newPassword').value;if(username.length<3||password.length<8)return toast('نام کاربری حداقل ۳ و رمز عبور حداقل ۸ نویسه باشد.');const r=await api('/api/auth/verify-otp',{channel:'email',email,code,name:$('authName').value.trim()});token=r.data.token;persistAuthToken(token);const saved=await api('/api/auth/set-password',{username,password});token=saved.data.token||token;persistAuthToken(token);await refreshSession();await loadState();$('authMsg').textContent='ثبت‌نام و ورود با موفقیت انجام شد.';toast('حساب شما ایجاد شد.');}catch(e){$('authMsg').textContent=e.message;toast(e.message)}}
 function renderGame(){let x=g(),p=boardPositions();$('board').style.gridTemplateColumns='repeat(11,minmax(0,1fr))';$('board').innerHTML=Array.from({length:121},()=>'<div></div>').join('');names.forEach((n,i)=>{const [r,c]=p[i],idx=r*11+c;let owner=x.owned[i],cls=(x.pos===i?' me':'')+(x.botPos===i?' bot':'');let price=prices[i];$('board').children[idx].outerHTML=`<div class="square${cls}" style="grid-row:${r+1};grid-column:${c+1}"><div class="color" style="background:${colors[i]||'#cbd5e1'}"></div><span>${esc(n)}</span><b>${owner==='me'?'👤':owner==='bot'?'🤖':price?fa(price):''}</b></div>`});$('playerCash').textContent=fa(x.cash);$('botCash').textContent=fa(x.bot);$('turnLabel').textContent=x.turn==='me'?'شما':'رقیب';$('gameMessage').textContent=x.message;$('rollBtn').disabled=x.over||x.turn!=='me';let actions='';if(x.turn==='me'&&x.pendingBuy!=null&&!x.owned[x.pendingBuy]){const i=Number(x.pendingBuy);actions=`<button onclick="buyProperty(${i})">خرید ملک (${fa(prices[i])} تومان)</button><button onclick="passProperty()">رد خرید</button>`;}else if(x.owned[x.pos]==='me'&&prices[x.pos])actions='<button onclick="buildHouse()">ساخت خانه</button><button onclick="mortgage()">رهن ملک</button>';$('gameActions').innerHTML=actions;const list=Object.keys(x.owned).filter(k=>x.owned[k]==='me').map(k=>`<span class="entry">${esc(names[k])} — ${fa(prices[k])} تومان</span>`).join('');$('owned').innerHTML=list||'هنوز ملکی ندارید.';saveGameOnly();if(window.renderMonopoly3D)window.renderMonopoly3D(x,p,names,prices,colors)}
 // Startup: restore the challenge state and retain the previous local records.
 (function initV54(){data.abundanceGame=data.abundanceGame||store.get().abundanceGame||null;data.dailyCurrency=data.dailyCurrency||store.get().dailyCurrency||'IRT';if($('dailyCurrency'))$('dailyCurrency').value=data.dailyCurrency;setAuthMode('register');if(getAb()&&getAb().status==='active')checkAbundanceDay();renderAbundance();if(token){refreshSession().then(()=>{if(currentUser)loadState()})}else{applyRoleUI();show(guestMode?'home':'account')}})();
@@ -613,19 +915,15 @@ let resetChannel = 'email';
 let passwordResetToken = '';
 
 function setChannel(next) {
-  channel = next === 'sms' ? 'sms' : 'email';
-  $('emailField').hidden = channel !== 'email';
-  $('phoneField').hidden = channel !== 'sms';
-  $('emailMethod').classList.toggle('selected', channel === 'email');
-  $('smsMethod').classList.toggle('selected', channel === 'sms');
-  $('authMsg').textContent = 'روش تأیید: ' + (channel === 'email' ? 'ایمیل' : 'پیامک');
+  channel = 'email';
+  $('emailField').hidden = false;
+  $('emailMethod').classList.add('selected');
+  $('authMsg').textContent = 'روش تأیید: ایمیل';
 }
 function setResetChannel(next) {
-  resetChannel = next === 'sms' ? 'sms' : 'email';
-  $('resetEmailField').hidden = resetChannel !== 'email';
-  $('resetPhoneField').hidden = resetChannel !== 'sms';
-  $('resetEmailMethod').classList.toggle('selected', resetChannel === 'email');
-  $('resetSmsMethod').classList.toggle('selected', resetChannel === 'sms');
+  resetChannel = 'email';
+  $('resetEmailField').hidden = false;
+  $('resetEmailMethod').classList.add('selected');
 }
 function setAuthMode(mode) {
   window.authMode = mode;
@@ -667,10 +965,10 @@ async function verifyOtp() {
     if (password.length < 8 || password.length > 128) throw Error('رمز عبور باید بین ۸ تا ۱۲۸ نویسه باشد.');
     const verified = await api('/api/auth/verify-otp', body);
     token = verified.data.token;
-    localStorage.setItem('df_token', token);
+    persistAuthToken(token);
     const completed = await api('/api/auth/set-password', { username, password });
     token = completed.data.token || token;
-    localStorage.setItem('df_token', token);
+    persistAuthToken(token);
     await refreshSession();
     await loadState();
     $('authMsg').textContent = 'ثبت‌نام و ورود با موفقیت انجام شد.';
@@ -687,7 +985,7 @@ async function passwordLogin() {
       password: $('loginPassword').value
     });
     token = result.data.token;
-    localStorage.setItem('df_token', token);
+    persistAuthToken(token);
     await refreshSession();
     await loadState();
     $('authMsg').textContent = 'ورود موفق؛ سوابق حساب بارگذاری شد.';
@@ -730,7 +1028,7 @@ async function completePasswordReset() {
     });
     passwordResetToken = '';
     token = result.data.token;
-    localStorage.setItem('df_token', token);
+    persistAuthToken(token);
     await refreshSession();
     await loadState();
     $('authMsg').textContent = 'رمز عبور با موفقیت تغییر کرد و وارد حساب شدید.';
@@ -797,6 +1095,15 @@ function applyRoleUI(){
     loadUsers();
   }
 }
+async function logoutAdminUser(id) {
+  if(!confirm('تمام نشست‌های فعال این کاربر لغو شود؟')) return;
+  try {
+    const result = await api('/api/admin/users/'+encodeURIComponent(id)+'/logout',{},'POST');
+    toast('نشست‌های کاربر لغو شد ('+(result.revokedSessions||0)+').');
+  } catch(e) {
+    toast(e.message||'خروج کاربر انجام نشد.');
+  }
+}
 async function loadUsers() {
   try {
     const result = await api('/api/admin/users', null, 'GET');
@@ -808,6 +1115,7 @@ async function loadUsers() {
         ${user.role === 'user' ? `<div class="admin-actions">
           <button onclick="renameAdminUser(${Number(user.id)})">تغییر نام</button>
           <button onclick="toggleAdminUser(${Number(user.id)},${!user.disabled})">${user.disabled ? 'فعال‌سازی' : 'غیرفعال‌سازی'}</button>
+          <button onclick="logoutAdminUser(${Number(user.id)})">خروج از سیستم</button>
           <button class="danger-action" onclick="deleteAdminUser(${Number(user.id)})">حذف</button>
         </div>` : '<span class="admin-protected">حساب مدیر</span>'}
       </div>`).join('') || '<p>هنوز کاربری ثبت نشده است.</p>';
@@ -1023,11 +1331,9 @@ function toggleOtpLogin(open) {
   $('loginOtpFields').hidden = !open;
 }
 function setLoginOtpChannel(next) {
-  loginOtpChannel = next === 'sms' ? 'sms' : 'email';
-  $('loginOtpEmailField').hidden = loginOtpChannel !== 'email';
-  $('loginOtpPhoneField').hidden = loginOtpChannel !== 'sms';
-  $('loginEmailMethod').classList.toggle('selected', loginOtpChannel === 'email');
-  $('loginSmsMethod').classList.toggle('selected', loginOtpChannel === 'sms');
+  loginOtpChannel = 'email';
+  $('loginOtpEmailField').hidden = false;
+  $('loginEmailMethod').classList.add('selected');
 }
 async function requestLoginOtp() {
   try {
@@ -1051,7 +1357,7 @@ async function verifyLoginOtp() {
     else body.phone = $('loginOtpPhone').value.trim();
     const result = await api('/api/auth/verify-otp', body);
     token = result.data.token;
-    localStorage.setItem('df_token', token);
+    persistAuthToken(token);
     await refreshSession();
     await loadState();
     $('authMsg').textContent = 'ورود با کد یک‌بارمصرف موفق بود.';
@@ -1819,7 +2125,7 @@ function acceptAuthSession(userData) {
   role = userData.role;
   guestMode = false;
 
-  localStorage.setItem('df_token', token);
+  persistAuthToken(token);
   localStorage.setItem('df_role', role);
   localStorage.removeItem('df_guest');
 
@@ -1873,7 +2179,7 @@ async function verifyOtp() {
 
     const verified = await api('/api/auth/verify-otp', body);
     token = verified.data.token;
-    localStorage.setItem('df_token', token);
+    persistAuthToken(token);
 
     const completed = await api('/api/auth/set-password', { username, password });
 

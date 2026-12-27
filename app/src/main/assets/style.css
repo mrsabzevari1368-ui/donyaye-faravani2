@@ -451,3 +451,122 @@ nav button{
   outline:2px solid #087653;
   outline-offset:2px;
 }
+
+/* Faravana offline book library */
+#offlineBooks {
+  margin: 18px 0;
+  padding: 18px;
+  border: 1px solid #d8c38b;
+  border-radius: 16px;
+  background: linear-gradient(145deg, #fffdf6, #f5ecd4);
+  color: #234b39;
+}
+
+.offline-book-card {
+  padding: 16px;
+  border-radius: 14px;
+  background: #fff;
+  border: 1px solid #e8dfc8;
+}
+
+.offline-book-card > h3 {
+  margin-top: 0;
+  color: #174b35;
+}
+
+.offline-book-card p {
+  line-height: 1.9;
+}
+
+.book-chapter-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 9px;
+  margin-top: 16px;
+}
+
+.book-chapter-button {
+  width: 100%;
+  min-height: 46px;
+  padding: 10px;
+  text-align: right;
+  line-height: 1.7;
+  white-space: normal;
+  border: 1px solid #d8c38b;
+  border-radius: 10px;
+  background: #fffaf0;
+  color: #244b38;
+}
+
+.book-chapter-button:active {
+  background: #eee0b9;
+}
+
+.faravani-pdf-viewer {
+  margin: 16px 0;
+  padding: 12px;
+  overflow: hidden;
+  background: #f5f3ed;
+}
+
+.pdf-viewer-heading,
+.pdf-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pdf-viewer-heading h3 {
+  flex: 1;
+  min-width: 150px;
+}
+
+.pdf-toolbar {
+  justify-content: center;
+  padding: 10px 0;
+  border-top: 1px solid #ddd2b8;
+  border-bottom: 1px solid #ddd2b8;
+}
+
+.pdf-toolbar button {
+  min-width: 42px;
+  padding: 9px 12px;
+}
+
+#faravaniPdfStatus {
+  padding: 10px 4px;
+  text-align: center;
+  line-height: 1.8;
+  color: #365642;
+}
+
+#faravaniPdfPages {
+  width: 100%;
+  min-height: 100px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  text-align: center;
+  background: #e8e5de;
+  border-radius: 10px;
+}
+
+#faravaniPdfPages canvas {
+  height: auto;
+}
+
+@media (max-width: 480px) {
+  #offlineBooks {
+    padding: 12px;
+  }
+
+  .book-chapter-list {
+    grid-template-columns: 1fr;
+  }
+
+  .pdf-toolbar button {
+    font-size: 13px;
+    padding: 8px;
+  }
+}
