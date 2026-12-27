@@ -1452,6 +1452,224 @@ app.put('/api/user/state', requireAuth, async (req, res) => {
   }
 });
 
+
+async function settleAbundanceSession(client, userId) {
+  await client.query('BEGIN');
+  try {
+    const sr = await client.query(
+      "SELECT * FROM abundance_game_sessions WHERE user_id=$1 AND status='active' FOR UPDATE",
+      [userId]
+    );
+    if (!sr.rowCount) {
+      await client.query('COMMIT');
+      return null;
+    }
+    let session = sr.rows[0];
+    const tr = await client.query("SELECT (NOW() AT TIME ZONE 'Asia/Tehran')::date::text AS today");
+    const today = tr.rows[0].today;
+
+    while (true) {
+      const dr = await client.query(
+        'SELECT * FROM abundance_game_days WHERE session_id=$1 AND day_number=$2 FOR UPDATE',
+        [session.id, session.current_day]
+      );
+      if (!dr.rowCount) throw new Error('روز جاری بازی در پایگاه داده پیدا نشد.');
+      const day = dr.rows[0];
+      if (String(day.local_date).slice(0,10) >= today) break;
+
+      if (BigInt(day.spent_amount) < BigInt(day.allocated_amount)) {
+        await client.query(
+          "UPDATE abundance_game_days SET status='failed',settled_at=NOW() WHERE id=$1",
+          [day.id]
+        );
+        await client.query(
+          "UPDATE abundance_game_sessions SET status='failed',failed_at=NOW(),updated_at=NOW() WHERE id=$1",
+          [session.id]
+        );
+        session.status = 'failed';
+        break;
+      }
+
+      await client.query(
+        "UPDATE abundance_game_days SET status='completed',settled_at=NOW() WHERE id=$1",
+        [day.id]
+      );
+
+      if (session.current_day >= session.duration_days) {
+        await client.query(
+          "UPDATE abundance_game_sessions SET status='completed',completed_at=NOW(),last_settled_local_date=$2,updated_at=NOW() WHERE id=$1",
+          [session.id, day.local_date]
+        );
+        session.status = 'completed';
+        break;
+      }
+
+      const nextDay = Number(session.current_day) + 1;
+      const nextDate = await client.query(
+        "SELECT ($1::date + INTERVAL '1 day')::date::text AS d",
+        [String(day.local_date).slice(0,10)]
+      );
+      const allocation = (BigInt(session.base_amount) * BigInt(nextDay)).toString();
+      const nr = await client.query(
+        "INSERT INTO abundance_game_days(session_id,day_number,local_date,allocated_amount) VALUES($1,$2,$3,$4) RETURNING id",
+        [session.id, nextDay, nextDate.rows[0].d, allocation]
+      );
+      await client.query(
+        "INSERT INTO abundance_game_ledger(user_id,session_id,day_id,entry_type,amount,idempotency_key,description) VALUES($1,$2,$3,'daily_credit',$4,$5,$6) ON CONFLICT DO NOTHING",
+        [userId, session.id, nr.rows[0].id, allocation, 'credit:' + nextDay, 'شارژ بودجه روز ' + nextDay]
+      );
+      await client.query(
+        'UPDATE abundance_game_sessions SET current_day=$2,last_settled_local_date=$3,updated_at=NOW() WHERE id=$1',
+        [session.id, nextDay, day.local_date]
+      );
+      session.current_day = nextDay;
+    }
+
+    await client.query('COMMIT');
+    return session;
+  } catch (e) {
+    await client.query('ROLLBACK');
+    throw e;
+  }
+}
+
+async function settleAllAbundanceGames() {
+  const r = await pool.query("SELECT user_id FROM abundance_game_sessions WHERE status='active'");
+  for (const row of r.rows) {
+    const client = await pool.connect();
+    try { await settleAbundanceSession(client, row.user_id); }
+    catch (e) { console.error('Abundance settlement:', e.message); }
+    finally { client.release(); }
+  }
+}
+
+app.post('/api/abundance/start', requireAuth, async (req, res) => {
+  const duration = Number(req.body.duration);
+  const baseAmount = String(req.body.baseAmount || '').trim();
+  if (![30,60,90,100].includes(duration))
+    return res.status(400).json({error:'مدت بازی معتبر نیست.'});
+  if (!/^[0-9]{1,30}$/.test(baseAmount) || BigInt(baseAmount) <= 0n)
+    return res.status(400).json({error:'مبلغ پایه باید عدد صحیح مثبت به تومان باشد.'});
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const active = await client.query(
+      "SELECT id FROM abundance_game_sessions WHERE user_id=$1 AND status='active' FOR UPDATE",
+      [req.user.id]
+    );
+    if (active.rowCount) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({error:'برای این حساب بازی فعالی وجود دارد.'});
+    }
+    const created = await client.query(
+      "INSERT INTO abundance_game_sessions(user_id,duration_days,base_amount,started_local_date) VALUES($1,$2,$3,(NOW() AT TIME ZONE 'Asia/Tehran')::date) RETURNING *",
+      [req.user.id,duration,baseAmount]
+    );
+    const game = created.rows[0];
+    const day = await client.query(
+      'INSERT INTO abundance_game_days(session_id,day_number,local_date,allocated_amount) VALUES($1,1,$2,$3) RETURNING id',
+      [game.id,game.started_local_date,baseAmount]
+    );
+    await client.query(
+      "INSERT INTO abundance_game_ledger(user_id,session_id,day_id,entry_type,amount,idempotency_key,description) VALUES($1,$2,$3,'daily_credit',$4,'credit:1','شارژ اولیه روز اول')",
+      [req.user.id,game.id,day.rows[0].id,baseAmount]
+    );
+    await client.query('COMMIT');
+    res.status(201).json({data:{id:game.id,status:'active',duration:duration,currentDay:1,baseAmount:baseAmount,dailyBudget:baseAmount,currency:'IRT',timezone:'Asia/Tehran'}});
+  } catch (e) {
+    await client.query('ROLLBACK');
+    if(e.code==='23505') return res.status(409).json({error:'برای این حساب بازی فعالی وجود دارد.'});
+    console.error('Abundance start:',e);
+    res.status(500).json({error:'شروع بازی انجام نشد.'});
+  } finally { client.release(); }
+});
+
+app.get('/api/abundance/status', requireAuth, async (req,res) => {
+  const client = await pool.connect();
+  try {
+    await settleAbundanceSession(client,req.user.id);
+    const sr = await pool.query(
+      'SELECT * FROM abundance_game_sessions WHERE user_id=$1 ORDER BY created_at DESC LIMIT 1',
+      [req.user.id]
+    );
+    if (!sr.rowCount) return res.json({data:null});
+    const game = sr.rows[0];
+    const dr = await pool.query(
+      'SELECT *,allocated_amount::text,spent_amount::text FROM abundance_game_days WHERE session_id=$1 ORDER BY day_number',
+      [game.id]
+    );
+    const current = dr.rows.find(x => Number(x.day_number)===Number(game.current_day)) || null;
+    const lr = await pool.query(
+      'SELECT l.entry_type,l.amount::text,l.description,l.created_at,d.day_number,d.local_date FROM abundance_game_ledger l JOIN abundance_game_days d ON d.id=l.day_id WHERE l.session_id=$1 ORDER BY l.created_at DESC LIMIT 200',
+      [game.id]
+    );
+    res.json({data:{
+      id:game.id,status:game.status,duration:Number(game.duration_days),
+      currentDay:Number(game.current_day),baseAmount:String(game.base_amount),
+      currency:game.currency,timezone:game.timezone,
+      dailyBudget:current?String(current.allocated_amount):'0',
+      spent:current?String(current.spent_amount):'0',
+      remaining:current?(BigInt(current.allocated_amount)-BigInt(current.spent_amount)).toString():'0',
+      days:dr.rows,ledger:lr.rows
+    }});
+  } catch(e) {
+    console.error('Abundance status:',e);
+    res.status(500).json({error:'دریافت وضعیت بازی انجام نشد.'});
+  } finally { client.release(); }
+});
+
+app.post('/api/abundance/spend', requireAuth, async (req,res) => {
+  const amount = String(req.body.amount || '').trim();
+  const description = String(req.body.description || 'هزینه روزانه').trim().slice(0,200);
+  if (!/^[0-9]{1,30}$/.test(amount) || BigInt(amount)<=0n)
+    return res.status(400).json({error:'مبلغ هزینه معتبر نیست.'});
+
+  const client = await pool.connect();
+  try {
+    await settleAbundanceSession(client,req.user.id);
+    await client.query('BEGIN');
+    const sr = await client.query(
+      "SELECT * FROM abundance_game_sessions WHERE user_id=$1 AND status='active' FOR UPDATE",
+      [req.user.id]
+    );
+    if (!sr.rowCount) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({error:'بازی فعالی وجود ندارد یا بازی پایان یافته است.'});
+    }
+    const game = sr.rows[0];
+    const dr = await client.query(
+      "SELECT * FROM abundance_game_days WHERE session_id=$1 AND day_number=$2 AND status='open' FOR UPDATE",
+      [game.id,game.current_day]
+    );
+    if (!dr.rowCount) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({error:'بودجه روز جاری در دسترس نیست.'});
+    }
+    const day = dr.rows[0];
+    const remaining = BigInt(day.allocated_amount)-BigInt(day.spent_amount);
+    if (BigInt(amount)>remaining) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({error:'هزینه از موجودی باقی‌مانده بیشتر است.'});
+    }
+    await client.query(
+      'UPDATE abundance_game_days SET spent_amount=spent_amount+$2 WHERE id=$1',
+      [day.id,amount]
+    );
+    await client.query(
+      "INSERT INTO abundance_game_ledger(user_id,session_id,day_id,entry_type,amount,idempotency_key,description) VALUES($1,$2,$3,'spend',$4,$5,$6)",
+      [req.user.id,game.id,day.id,amount,'spend:' + crypto.randomUUID(),description]
+    );
+    await client.query('COMMIT');
+    res.json({ok:true,message:'هزینه ثبت شد.'});
+  } catch(e) {
+    await client.query('ROLLBACK');
+    console.error('Abundance spend:',e);
+    res.status(500).json({error:'ثبت هزینه انجام نشد.'});
+  } finally { client.release(); }
+});
+
+
 app.post('/api/ai/chat', requireAuth, aiLimiter, async (req, res) => {
   try {
     const message = String(req.body.message || '').trim();
@@ -2379,6 +2597,20 @@ initDb()
     await migrateAbundanceGameSchema();
     app.listen(port, () => {
       console.log(`Donyae Faravani API listening on ${port}`);
+      let settlementRunning = false;
+      const runAbundanceSettlement = async () => {
+        if (settlementRunning) return;
+        settlementRunning = true;
+        try {
+          await settleAllAbundanceGames();
+        } finally {
+          settlementRunning = false;
+        }
+      };
+      runAbundanceSettlement().catch(e => console.error('Initial abundance settlement:', e));
+      setInterval(() => {
+        runAbundanceSettlement().catch(e => console.error('Scheduled abundance settlement:', e));
+      }, 30000);
     });
   })
   .catch(e => {

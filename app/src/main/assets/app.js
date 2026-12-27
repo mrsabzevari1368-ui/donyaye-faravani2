@@ -1,5 +1,5 @@
 const $=id=>document.getElementById(id);const fa=n=>Number(n||0).toLocaleString(localStorage.getItem('df_lang')==='en'?'en-US':'fa-IR');
-const store={get(){try{return JSON.parse(localStorage.getItem('df5')||'{}')}catch(e){return{}}},set(k,v){const d=this.get();d[k]=v;localStorage.setItem('df5',JSON.stringify(d));}};
+const store={key(){try{const u=JSON.parse(localStorage.getItem('df_user')||'null');if(u&&u.id)return 'df5_user_'+String(u.id)}catch(e){}return 'df5_guest'},get(){try{return JSON.parse(localStorage.getItem(this.key())||'{}')}catch(e){return{}}},set(k,v){const d=this.get();d[k]=v;localStorage.setItem(this.key(),JSON.stringify(d));}};
 function readAuthToken(){
   if(window.NativeAuth&&window.NativeAuth.getAuthToken){
     try{
@@ -41,7 +41,8 @@ function clearAuthToken(){
   }
   localStorage.removeItem('df_token');
 }
-let data=store.get();data.transactions=data.transactions||[];data.notes=data.notes||[];data.days=data.days||{};data.score=data.score||0;data.period=data.period||100;data.dailyAmount=Number(data.dailyAmount||0);data.dreams=data.dreams||[];data.gratitude=data.gratitude||[];data.gratitude21=data.gratitude21||[];data.game=data.game||null;let pendingPurchasePhoto=null;let channel='email',token=readAuthToken(),role=localStorage.getItem('df_role')||'user';
+let data=store.get();data.transactions=data.transactions||[];data.notes=data.notes||[];data.days=data.days||{};data.score=data.score||0;data.period=data.period||100;data.dailyAmount=Number(data.dailyAmount||0);data.dreams=data.dreams||[];data.gratitude=data.gratitude||[];data.gratitude21=data.gratitude21||[];data.game=data.game||null;function activateUserData(){data=store.get()||{};data.transactions=data.transactions||[];data.notes=data.notes||[];data.days=data.days||{};data.score=Number(data.score||0);data.period=Number(data.period||100);data.dailyAmount=Number(data.dailyAmount||0);data.dailyCurrency=data.dailyCurrency||'IRT';data.dreams=data.dreams||[];data.gratitude=data.gratitude||[];data.gratitude21=data.gratitude21||[];data.game=data.game||null;data.abundanceGame=data.abundanceGame||null;}
+let pendingPurchasePhoto=null;let channel='email',token=readAuthToken(),role=localStorage.getItem('df_role')||'user';
 function apiBase(){return 'https://donyae-faravani-api.onrender.com'}async function api(path,body,method='POST'){
   const base=apiBase();
   if(!base)throw Error('ابتدا نشانی سرور HTTPS را در تنظیمات وارد کنید.');
@@ -300,7 +301,7 @@ async function refreshSession(){
   if(!token){
     currentUser=null;
     role='user';
-    localStorage.removeItem('df_user');
+    localStorage.removeItem('df_user');activateUserData();
     applyRoleUI();
     show(guestMode?'home':'account');
     return false;
@@ -310,9 +311,9 @@ async function refreshSession(){
     currentUser=r.data;
     role=r.data.role;
     guestMode=false;
-    localStorage.removeItem('df_guest');
+    localStorage.removeItem('df_guest');localStorage.setItem('df_user',JSON.stringify(currentUser));activateUserData();
     localStorage.setItem('df_role',role);
-    localStorage.setItem('df_user',JSON.stringify(currentUser));
+    localStorage.setItem('df_user',JSON.stringify(currentUser));activateUserData();
     applyRoleUI();
     show('home');
     return true;
@@ -325,7 +326,7 @@ async function refreshSession(){
       role='user';
       clearAuthToken();
       localStorage.removeItem('df_role');
-      localStorage.removeItem('df_user');
+      localStorage.removeItem('df_user');activateUserData();
       applyRoleUI();
       show(guestMode?'home':'account');
       return false;
@@ -354,7 +355,7 @@ async function adminLogin(){
     currentUser={id:r.data.id,display_name:r.data.display_name||r.data.name||'',email:r.data.email||'',phone:r.data.phone||'',username:r.data.username||'',role:'admin'};
     role='admin';
     localStorage.setItem('df_role','admin');
-    localStorage.setItem('df_user',JSON.stringify(currentUser));
+    localStorage.setItem('df_user',JSON.stringify(currentUser));activateUserData();
     await refreshSession();
     show('library');
     loadAdminContent();
@@ -368,7 +369,7 @@ function enterGuestMode(){
   guestMode=true;
   clearAuthToken();
   localStorage.removeItem('df_role');
-  localStorage.setItem('df_guest','1');
+  localStorage.setItem('df_guest','1');localStorage.removeItem('df_user');activateUserData();activateUserData();
   applyRoleUI();
   show('home');
   toast('ورود مهمان فعال شد؛ فقط دو بازی در دسترس است.');
@@ -382,8 +383,8 @@ async function logout(){
   guestMode=false;
   clearAuthToken();
   localStorage.removeItem('df_role');
-  localStorage.removeItem('df_user');
-  localStorage.removeItem('df_guest');
+  localStorage.removeItem('df_user');activateUserData();
+  localStorage.removeItem('df_guest');activateUserData();
   applyRoleUI();
   $('authMsg').textContent='از حساب خارج شدید.';
   show('account');
@@ -796,7 +797,7 @@ if(s==='از خرید ملک صرف‌نظر کردید.')return 'You declined t
 if(s==='شرایط خرید فراهم نیست.')return 'Purchase conditions are not met.';
 
 return s;}return UI_REVERSE[s]||s;}
-function setLanguage(lang){lang=lang==='en'?'en':'fa';localStorage.setItem('df_lang',lang);document.documentElement.lang=lang;document.documentElement.dir=lang==='fa'?'rtl':'ltr';document.body.dir=lang==='fa'?'rtl':'ltr';document.body.classList.toggle('english',lang==='en');document.title=lang==='en'?'Faravana':'فراوانا';const theme=document.querySelector('meta[name=theme-color]');if(theme)theme.content='#064b38';if($('languageSelect'))$('languageSelect').value=lang;translateInterface();updateHome();renderProgress();renderTransactions();renderRewards();renderNotes();renderGame();}
+function setLanguage(lang){lang=lang==='en'?'en':'fa';localStorage.setItem('df_lang',lang);document.documentElement.lang=lang;document.documentElement.dir=lang==='fa'?'rtl':'ltr';document.body.dir=lang==='fa'?'rtl':'ltr';document.body.classList.toggle('english',lang==='en');document.title=lang==='en'?'Faravana':'فراوانا';const theme=document.querySelector('meta[name=theme-color]');if(theme)theme.content='#064b38';if($('languageSelect'))$('languageSelect').value=lang;if($('authLanguageSelect'))$('authLanguageSelect').value=lang;translateInterface();updateHome();renderProgress();renderTransactions();renderRewards();renderNotes();renderGame();}
 const languageTextSources = new WeakMap();
 const languageAttributeSources = new WeakMap();
 
@@ -908,9 +909,9 @@ async function requestOtp(){try{const email=$('authEmail').value.trim();if(!emai
 async function verifyOtp(){try{const email=$('authEmail').value.trim(),code=$('otpCode').value.trim(),username=$('newUsername').value.trim(),password=$('newPassword').value;if(username.length<3||password.length<8)return toast('نام کاربری حداقل ۳ و رمز عبور حداقل ۸ نویسه باشد.');const r=await api('/api/auth/verify-otp',{channel:'email',email,code,name:$('authName').value.trim()});token=r.data.token;persistAuthToken(token);const saved=await api('/api/auth/set-password',{username,password});token=saved.data.token||token;persistAuthToken(token);await refreshSession();await loadState();$('authMsg').textContent='ثبت‌نام و ورود با موفقیت انجام شد.';toast('حساب شما ایجاد شد.');}catch(e){$('authMsg').textContent=e.message;toast(e.message)}}
 function renderGame(){let x=g(),p=boardPositions();$('board').style.gridTemplateColumns='repeat(11,minmax(0,1fr))';$('board').innerHTML=Array.from({length:121},()=>'<div></div>').join('');names.forEach((n,i)=>{const [r,c]=p[i],idx=r*11+c;let owner=x.owned[i],cls=(x.pos===i?' me':'')+(x.botPos===i?' bot':'');let price=prices[i];$('board').children[idx].outerHTML=`<div class="square${cls}" style="grid-row:${r+1};grid-column:${c+1}"><div class="color" style="background:${colors[i]||'#cbd5e1'}"></div><span>${esc(n)}</span><b>${owner==='me'?'👤':owner==='bot'?'🤖':price?fa(price):''}</b></div>`});$('playerCash').textContent=fa(x.cash);$('botCash').textContent=fa(x.bot);$('turnLabel').textContent=x.turn==='me'?'شما':'رقیب';$('gameMessage').textContent=x.message;$('rollBtn').disabled=x.over||x.turn!=='me';let actions='';if(x.turn==='me'&&x.pendingBuy!=null&&!x.owned[x.pendingBuy]){const i=Number(x.pendingBuy);actions=`<button onclick="buyProperty(${i})">خرید ملک (${fa(prices[i])} تومان)</button><button onclick="passProperty()">رد خرید</button>`;}else if(x.owned[x.pos]==='me'&&prices[x.pos])actions='<button onclick="buildHouse()">ساخت خانه</button><button onclick="mortgage()">رهن ملک</button>';$('gameActions').innerHTML=actions;const list=Object.keys(x.owned).filter(k=>x.owned[k]==='me').map(k=>`<span class="entry">${esc(names[k])} — ${fa(prices[k])} تومان</span>`).join('');$('owned').innerHTML=list||'هنوز ملکی ندارید.';saveGameOnly();if(window.renderMonopoly3D)window.renderMonopoly3D(x,p,names,prices,colors)}
 // Startup: restore the challenge state and retain the previous local records.
-(function initV54(){data.abundanceGame=data.abundanceGame||store.get().abundanceGame||null;data.dailyCurrency=data.dailyCurrency||store.get().dailyCurrency||'IRT';if($('dailyCurrency'))$('dailyCurrency').value=data.dailyCurrency;setAuthMode('register');if(getAb()&&getAb().status==='active')checkAbundanceDay();renderAbundance();if(token){refreshSession().then(()=>{if(currentUser)loadState()})}else{applyRoleUI();show(guestMode?'home':'account')}})();
+(function initV54(){data.abundanceGame=data.abundanceGame||store.get().abundanceGame||null;data.dailyCurrency=data.dailyCurrency||store.get().dailyCurrency||'IRT';if($('dailyCurrency'))$('dailyCurrency').value=data.dailyCurrency;setAuthMode('login');if(getAb()&&getAb().status==='active')checkAbundanceDay();renderAbundance();if(token){refreshSession().then(()=>{if(currentUser)loadState()})}else{applyRoleUI();show(guestMode?'home':'account')}})();
 
-function applyRoleUI(){const isAdmin=!!(currentUser&&currentUser.role==='admin');$('adminPanel').hidden=!isAdmin;$('adminLoginCard').hidden=isAdmin;$('userSessionInfo').textContent=currentUser?('وضعیت ورود: '+(currentUser.display_name||currentUser.username||currentUser.email)+' · '+(isAdmin?'مدیر':'کاربر')):'وضعیت ورود: مهمان';if(currentUser){$('registerFields').hidden=true;$('loginFields').hidden=true;}else{setAuthMode(window.authMode||'register');}if(token)loadPublishedContent();if(isAdmin)loadAdminContent();}
+function applyRoleUI(){const isAdmin=!!(currentUser&&currentUser.role==='admin');$('adminPanel').hidden=!isAdmin;$('adminLoginCard').hidden=isAdmin;$('userSessionInfo').textContent=currentUser?('وضعیت ورود: '+(currentUser.display_name||currentUser.username||currentUser.email)+' · '+(isAdmin?'مدیر':'کاربر')):'وضعیت ورود: مهمان';if(currentUser){$('registerFields').hidden=true;$('loginFields').hidden=true;}else{setAuthMode(window.authMode||'login');}if(token)loadPublishedContent();if(isAdmin)loadAdminContent();}
 function updateHome(){const completed=Object.keys(data.days).filter(k=>data.days[k]).length;const en=localStorage.getItem('df_lang')==='en';$('balance').textContent=fa(balance())+(en?' Toman':' تومان');$('dayLabel').textContent=en?`Day ${fa(Math.min(completed+1,data.period))} of ${fa(data.period)}`:'روز '+fa(Math.min(completed+1,data.period))+' از '+fa(data.period);$('today').textContent=new Date().toLocaleDateString(en?'en-IE':'fa-IR');const amountLabel=$('dailyAmountLabel');if(amountLabel)amountLabel.textContent=data.dailyAmount>0?(en?'Daily practice amount: ':'مبلغ پایه روزانه: ')+moneyText(data.dailyAmount,data.dailyCurrency||'IRT'):(en?'Daily amount not set':'مبلغ روزانه تنظیم نشده است');const amountInput=$('dailyAmountInput');if(amountInput&&document.activeElement!==amountInput)amountInput.value=data.dailyAmount||'';if($('dailyCurrency'))$('dailyCurrency').value=data.dailyCurrency||'IRT';}
 function saveDailyAmount(){const amount=Number($('dailyAmountInput').value);if(!Number.isFinite(amount)||amount<0)return toast('مبلغ روزانه معتبر وارد کنید.');data.dailyAmount=amount;data.dailyCurrency=$('dailyCurrency').value||'IRT';store.set('dailyAmount',amount);store.set('dailyCurrency',data.dailyCurrency);save();updateHome();toast('مبلغ پایه روزانه ذخیره شد.');}
 
@@ -1222,8 +1223,6 @@ function startAbundanceGame() {
   if (![30, 60, 90, 100].includes(days)) return toast('یکی از دوره‌های ۳۰، ۶۰، ۹۰ یا ۱۰۰ روزه را انتخاب کنید.');
   if (!Number.isFinite(amount) || amount <= 0) return toast('مبلغ روزانه معتبر وارد کنید.');
   data.period = days;
-  data.dailyAmount = amount;
-  data.dailyCurrency = currency;
   data.abundanceGame = {
     status: 'active', duration: days, dailyAmount: amount, currency,
     startDate: dayKey(), currentDay: 1, lastDay: dayKey(),
@@ -1251,6 +1250,7 @@ function show(id){
     toast('ابتدا وارد شوید یا به‌عنوان مهمان ادامه دهید.');
     document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
     $('account').classList.add('active');
+ const backButton=$('backToMenuButton');if(backButton)backButton.hidden=true;
     window.scrollTo(0,0);
     return;
   }
@@ -1259,6 +1259,7 @@ function show(id){
 
   document.querySelectorAll('.page').forEach(page=>page.classList.remove('active'));
   target.classList.add('active');
+ const backButton=$('backToMenuButton');if(backButton)backButton.hidden=(id==='home'||id==='account');
   window.scrollTo(0,0);
 
   if(id==='wallet')renderTransactions();
@@ -1266,7 +1267,7 @@ function show(id){
   if(id==='rewards')renderRewards();
   if(id==='monopoly')renderGame();
   if(id==='settings')initGameSoundSettings();
-  if(id==='abundance')renderAbundance();
+  if(id==='abundance')loadAbundanceStatus().catch(e=>toast(e.message||'دریافت وضعیت بازی ناموفق بود.'));
   if(id==='mind')renderGratitude21();
 
   if(id==='library'){
@@ -2141,7 +2142,7 @@ function acceptAuthSession(userData) {
 
   persistAuthToken(token);
   localStorage.setItem('df_role', role);
-  localStorage.removeItem('df_guest');
+  localStorage.removeItem('df_guest');activateUserData();
 
   applyRoleUI();
   show('home');
@@ -2367,3 +2368,81 @@ window.faravanaTogglePassword = function(inputId, button) {
   );
   button.setAttribute("aria-pressed", showPassword ? "true" : "false");
 };
+
+
+async function loadAbundanceStatus(){
+ if(!token){$('abundanceSetup').hidden=false;$('abundanceActive').hidden=true;$('abundanceResult').hidden=true;toast('برای بازی فراوانی ابتدا وارد حساب کاربری شوید.');return;}
+ const r=await api('/api/abundance/status',null,'GET');
+ const g=r.data;
+ if(!g){data.abundanceGame=null;renderAbundance();return;}
+ const days=g.days||[];
+ const current=days.find(x=>Number(x.day_number)===Number(g.currentDay));
+ const today=current?String(current.local_date).slice(0,10):'';
+ data.abundanceGame={
+  id:g.id,status:g.status,duration:g.duration,currentDay:g.currentDay,
+  baseAmount:g.baseAmount,dailyAmount:g.dailyBudget,currency:'IRT',
+  lastDay:today,spent:{[today]:Number(g.spent||0)},
+  history:(g.ledger||[]).filter(x=>x.entry_type==='spend').map(x=>({
+   day:String(x.local_date).slice(0,10),dayNumber:Number(x.day_number),
+   amount:Number(x.amount),note:x.description,at:x.created_at
+  }))
+ };
+ renderAbundance();
+}
+
+function renderAbundance(){
+ const g=getAb();
+ $('abundanceSetup').hidden=!!(g&&g.status==='active');
+ $('abundanceActive').hidden=!(g&&g.status==='active');
+ $('abundanceResult').hidden=!(g&&g.status!=='active');
+ if(!g){$('abAmount').value='';return;}
+ if(g.status!=='active'){
+  $('abundanceResult').innerHTML='<h3>'+(g.status==='completed'?'تبریک! بازی را با موفقیت تمام کردید.':'بازی با شکست پایان یافت.')+'</h3><p>روزهای تکمیل‌شده: '+fa(g.status==='completed'?g.duration:Math.max(0,g.currentDay-1))+' از '+fa(g.duration)+'</p><button onclick="resetAbundanceGame()">شروع بازی جدید</button>';
+  return;
+ }
+ const spent=Number(g.spent[g.lastDay]||0);
+ const budget=Number(g.dailyAmount||0);
+ $('abStatus').textContent='بازی فعال · تومان';
+ $('abDay').textContent='روز '+fa(g.currentDay)+' از '+fa(g.duration);
+ $('abProgress').style.width=(g.currentDay/g.duration*100)+'%';
+ $('abRemaining').textContent=moneyText(Math.max(0,budget-spent),'IRT');
+ $('abTotal').textContent='هزینه امروز: '+moneyText(spent,'IRT')+' · بودجه امروز: '+moneyText(budget,'IRT');
+ $('abSpendList').innerHTML=(g.history||[]).filter(x=>x.day===g.lastDay).map(x=>'<div class="entry"><span>'+esc(x.note)+' · روز '+fa(x.dayNumber)+'</span><b>'+moneyText(x.amount,'IRT')+'</b></div>').join('')||'هنوز هزینه‌ای برای امروز ثبت نشده است.';
+}
+
+async function startAbundanceGame(){
+ if(!token)return toast('برای شروع بازی ابتدا وارد حساب کاربری شوید.');
+ const duration=Number($('abDays').value);
+ const raw=String($('abAmount').value||'').trim();
+ if(![30,60,90,100].includes(duration))return toast('مدت بازی معتبر نیست.');
+ if(!/^[0-9]+$/.test(raw)||BigInt(raw)<=0n||BigInt(raw)*BigInt(duration)>BigInt(Number.MAX_SAFE_INTEGER))return toast('مبلغ پایه باید طوری باشد که بودجه روز آخر از محدوده مجاز بیشتر نشود.');
+ try{
+  await api('/api/abundance/start',{duration,baseAmount:raw});
+  $('abAmount').value='';
+  await loadAbundanceStatus();
+  toast('بازی فراوانی آغاز شد. بودجه هر روز خودکار افزایش می‌یابد.');
+ }catch(e){toast(e.message||'شروع بازی انجام نشد.');}
+}
+
+async function spendAbundance(){
+ const g=getAb();
+ if(!g||g.status!=='active')return toast('بازی فعالی وجود ندارد.');
+ const raw=String($('abSpendAmount').value||'').trim();
+ if(!/^[0-9]+$/.test(raw)||BigInt(raw)<=0n||BigInt(raw)>BigInt(Number.MAX_SAFE_INTEGER))return toast('مبلغ هزینه باید عدد صحیح مثبت به تومان باشد.');
+ const description=$('abSpendNote').value.trim()||'هزینه روزانه';
+ try{
+  await api('/api/abundance/spend',{amount:raw,description});
+  $('abSpendAmount').value='';
+  $('abSpendNote').value='';
+  await loadAbundanceStatus();
+  toast('هزینه در سرور ثبت شد.');
+ }catch(e){toast(e.message||'ثبت هزینه انجام نشد.');}
+}
+
+function increaseAbundanceDaily(){toast('بودجه روزهای بعد به‌صورت خودکار و بر اساس مبلغ پایه محاسبه می‌شود.');}
+function finishAbundanceGame(){toast('بازی با تکمیل روز آخر یا رعایت‌نکردن بودجه روزانه پایان می‌یابد.');}
+function resetAbundanceGame(){
+ if(getAb()&&getAb().status==='active')return toast('بازی فعالی وجود دارد و امکان شروع مجدد نیست.');
+ data.abundanceGame=null;
+ renderAbundance();
+}
