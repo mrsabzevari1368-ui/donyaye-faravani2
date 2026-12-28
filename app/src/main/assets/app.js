@@ -559,11 +559,16 @@ async function faravaniLocalText(number) {
   if (!response.ok) throw Error('متن این بخش در نسخه آفلاین پیدا نشد.');
   return await response.text();
 }
+function faravaniBookCacheKey(number) {
+  return number === 0
+    ? faravaniBookCachePrefix + 'intro_v2'
+    : faravaniBookCachePrefix + number;
+}
 function faravaniCacheText(number,text) {
-  try { localStorage.setItem(faravaniBookCachePrefix + number, text); } catch(e) { console.warn('Book cache unavailable:',e); }
+  try { localStorage.setItem(faravaniBookCacheKey(number), text); } catch(e) { console.warn('Book cache unavailable:',e); }
 }
 function faravaniReadCache(number) {
-  try { return localStorage.getItem(faravaniBookCachePrefix + number) || ''; } catch(e) { return ''; }
+  try { return localStorage.getItem(faravaniBookCacheKey(number)) || ''; } catch(e) { return ''; }
 }
 async function loadFaravaniBookChapters() {
   var holder=document.getElementById('faravaniBookChapters');
