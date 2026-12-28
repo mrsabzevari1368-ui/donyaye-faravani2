@@ -1,3 +1,5 @@
+let currentUser=null;
+let guestMode=localStorage.getItem('df_guest')==='1';
 const $=id=>document.getElementById(id);const fa=n=>Number(n||0).toLocaleString(localStorage.getItem('df_lang')==='en'?'en-US':'fa-IR');
 const store={key(){try{const u=JSON.parse(localStorage.getItem('df_user')||'null');if(u&&u.id)return 'df5_user_'+String(u.id)}catch(e){}return 'df5_guest'},get(){try{return JSON.parse(localStorage.getItem(this.key())||'{}')}catch(e){return{}}},set(k,v){const d=this.get();d[k]=v;localStorage.setItem(this.key(),JSON.stringify(d));}};
 function readAuthToken(){
@@ -285,8 +287,7 @@ function mortgage(){let x=g(),i=x.pos;if(x.owned[i]!=='me')return;delete x.owned
 $('today').textContent=new Date().toLocaleDateString('fa-IR');updateHome();renderTransactions();renderProgress();renderNotes();renderRewards();renderGame();checkServer();if(token)loadState();
 
 // --- v5.1 role separation and manager-published learning library ---
-let currentUser=null;
-let guestMode=localStorage.getItem('df_guest')==='1';
+
 function applyRoleUI(){
   const isAdmin=!!(currentUser&&currentUser.role==='admin');
   $('adminPanel').hidden=!isAdmin;
