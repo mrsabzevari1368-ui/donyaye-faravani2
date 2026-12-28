@@ -981,3 +981,19 @@ body:has(#account.active) .bottom-nav {
 .back-to-menu{position:fixed;z-index:1000;top:auto;left:50%;right:auto;bottom:calc(12px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(220px,70vw);height:48px;padding:0 18px;display:flex;align-items:center;justify-content:center;gap:8px;border:1px solid var(--gold);border-radius:16px;background:linear-gradient(145deg,#fff1b7,#c99c36);color:#06432f;font-size:16px;font-weight:900;box-shadow:0 5px 0 #805f24,0 8px 18px #001b1244}
 .back-to-menu:active{transform:translate(-50%,3px)}
 .back-to-menu[hidden]{display:none!important}
+
+/* Abundance independent financial ledger */
+.ab-finance{margin-top:14px}
+.ab-finance-summary{display:grid;grid-template-columns:1fr;gap:9px;margin:12px 0}
+.ab-finance-summary>div{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:13px;border:1px solid #d9e5dc;border-radius:13px;background:#f5f8f5}
+.ab-finance-summary small,.ab-finance-day small,.ab-finance-entry small{display:block;color:#64756b;font-size:12px}
+.ab-finance-summary b{font-size:14px;color:#075b40;text-align:left;overflow-wrap:anywhere}
+.ab-finance-days{display:grid;gap:8px;margin:10px 0 18px}
+.ab-finance-day{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:11px;border:1px solid #e1e8e2;border-radius:12px;background:#fbfcfa}
+.ab-finance-day>div{display:flex;flex-direction:column;gap:4px}
+.ab-finance-day>div b{font-size:13px;overflow-wrap:anywhere}
+.ab-day-status{font-size:12px;color:#087653;font-weight:700}
+.ab-finance-entry{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.ab-finance-entry small{margin-top:4px}
+.ab-finance-entry> b{white-space:nowrap;color:#075b40}
+@media(min-width:600px){.ab-finance-summary{grid-template-columns:repeat(3,minmax(0,1fr))}}
