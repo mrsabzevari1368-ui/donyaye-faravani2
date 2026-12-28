@@ -82,7 +82,44 @@ function apiBase(){return 'https://donyae-faravani-api.onrender.com'}async funct
 }
 function toast(t){const e=$('toast');e.textContent=t;e.style.display='block';setTimeout(()=>e.style.display='none',2600)}function show(id){document.querySelectorAll('.page').forEach(x=>x.classList.remove('active'));$(id).classList.add('active');window.scrollTo(0,0);if(id==='wallet')renderTransactions();if(id==='progress')renderProgress();if(id==='rewards')renderRewards();if(id==='monopoly')renderGame();}
 function save(){store.set('transactions',data.transactions);store.set('days',data.days);store.set('score',data.score);store.set('period',data.period);store.set('dailyAmount',data.dailyAmount);store.set('notes',data.notes);store.set('dreams',data.dreams);store.set('gratitude',data.gratitude);store.set('gratitude21',data.gratitude21||[]);store.set('gratitude21',data.gratitude21);store.set('game',data.game);updateHome();syncState()}
-function totalIn(){return data.transactions.filter(x=>x.type==='in').reduce((a,x)=>a+x.amount,0)}function balance(){return data.transactions.reduce((a,x)=>a+(x.type==='in'?x.amount:-x.amount),0)}function updateHome(){const completed=Object.keys(data.days).filter(k=>data.days[k]).length;const en=localStorage.getItem('df_lang')==='en';$('balance').textContent=fa(balance())+(en?' Toman':' تومان');$('dayLabel').textContent=en?`Day ${fa(Math.min(completed+1,data.period))} of ${fa(data.period)}`:'روز '+fa(Math.min(completed+1,data.period))+' از '+fa(data.period);$('today').textContent=new Date().toLocaleDateString(en?'en-IE':'fa-IR');const amountLabel=$('dailyAmountLabel');if(amountLabel)amountLabel.textContent=data.dailyAmount>0?(en?'Daily practice amount: ':'مبلغ تمرین روزانه: ')+fa(data.dailyAmount)+(en?' Toman':' تومان'):(en?'Daily amount not set':'مبلغ روزانه تنظیم نشده است');const amountInput=$('dailyAmountInput');if(amountInput&&document.activeElement!==amountInput)amountInput.value=data.dailyAmount||'';}
+function totalIn(){return data.transactions.filter(x=>x.type==='in').reduce((a,x)=>a+x.amount,0)}function balance(){return data.transactions.reduce((a,x)=>a+(x.type==='in'?x.amount:-x.amount),0)}
+function diagnoseWallet(){
+ const txs=Array.isArray(data.transactions)?data.transactions:[];
+ let incoming=0, outgoing=0, explicitOut=0, unknown=0;
+ let negativeCount=0, negativeSum=0, invalid=0;
+ for(const t of txs){
+  const n=Number(t.amount);
+  if(!Number.isFinite(n)){invalid++;continue;}
+  if(n<0){negativeCount++;negativeSum+=n;}
+  if(t.type==='in')incoming+=n;
+  else{
+   outgoing+=n;
+   if(t.type==='out')explicitOut+=n;
+   else unknown++;
+  }
+ }
+ let legacy='قابل محاسبه نیست';
+ try{legacy=String(txs.reduce((a,x)=>a+(x.type==='in'?x.amount:-x.amount),0));}catch(e){}
+ const numeric=incoming-outgoing;
+ const lines=[
+  'گزارش تشخیصی کیف پول',
+  'تعداد کل تراکنش‌ها: '+txs.length,
+  'تعداد ورودی‌ها: '+txs.filter(x=>x.type==='in').length,
+  'جمع ورودی‌ها: '+fa(incoming)+' تومان',
+  'تعداد خروجی‌های ثبت‌شده: '+txs.filter(x=>x.type==='out').length,
+  'جمع خروجی‌های ثبت‌شده: '+fa(explicitOut)+' تومان',
+  'تعداد تراکنش با نوع ناشناخته: '+unknown,
+  'جمع سایر خروجی‌ها: '+fa(outgoing-explicitOut)+' تومان',
+  'تعداد مبلغ‌های منفی: '+negativeCount,
+  'جمع مبلغ‌های منفی: '+fa(negativeSum)+' تومان',
+  'مبلغ‌های نامعتبر: '+invalid,
+  'محاسبه فعلی برنامه: '+legacy,
+  'موجودی با محاسبه عددی: '+fa(numeric)+' تومان'
+ ];
+ const panel=$('walletDiagnostic');
+ if(panel){panel.textContent=lines.join('\n');panel.hidden=false;}
+}
+function updateHome(){const completed=Object.keys(data.days).filter(k=>data.days[k]).length;const en=localStorage.getItem('df_lang')==='en';$('balance').textContent=fa(balance())+(en?' Toman':' تومان');$('dayLabel').textContent=en?`Day ${fa(Math.min(completed+1,data.period))} of ${fa(data.period)}`:'روز '+fa(Math.min(completed+1,data.period))+' از '+fa(data.period);$('today').textContent=new Date().toLocaleDateString(en?'en-IE':'fa-IR');const amountLabel=$('dailyAmountLabel');if(amountLabel)amountLabel.textContent=data.dailyAmount>0?(en?'Daily practice amount: ':'مبلغ تمرین روزانه: ')+fa(data.dailyAmount)+(en?' Toman':' تومان'):(en?'Daily amount not set':'مبلغ روزانه تنظیم نشده است');const amountInput=$('dailyAmountInput');if(amountInput&&document.activeElement!==amountInput)amountInput.value=data.dailyAmount||'';}
 async function addTransaction(){const amount=Number($('txAmount').value);if(!Number.isFinite(amount)||amount<=0)return toast('مبلغ معتبر وارد کنید.');let photo=pendingPurchasePhoto;if($('purchasePhoto')&&$('purchasePhoto').files[0]&&!photo){try{photo=await compressPurchasePhoto($('purchasePhoto').files[0]);}catch(e){return toast(e.message)}}data.transactions.unshift({id:Date.now(),type:$('txType').value,amount,note:$('txNote').value.trim(),date:new Date().toISOString(),photo:photo||null});$('txAmount').value='';$('txNote').value='';if($('purchasePhoto'))$('purchasePhoto').value='';pendingPurchasePhoto=null;if($('purchasePhotoPreview')){$('purchasePhotoPreview').innerHTML='';$('purchasePhotoPreview').hidden=true;}save();renderTransactions();toast('خرید امروز ثبت شد.');}
 function compressPurchasePhoto(file){return new Promise((resolve,reject)=>{if(!file.type.startsWith('image/'))return reject(new Error('فقط فایل تصویری انتخاب کنید.'));if(file.size>8*1024*1024)return reject(new Error('حجم عکس باید کمتر از ۸ مگابایت باشد.'));const reader=new FileReader();reader.onerror=()=>reject(new Error('خواندن عکس انجام نشد.'));reader.onload=()=>{const img=new Image();img.onerror=()=>reject(new Error('تصویر معتبر نیست.'));img.onload=()=>{const max=800,scale=Math.min(1,max/Math.max(img.width,img.height)),canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale));canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);const dataUrl=canvas.toDataURL('image/jpeg',0.58);if(dataUrl.length>450000)return reject(new Error('حجم عکس پس از فشرده‌سازی هنوز زیاد است؛ عکس کوچک‌تری انتخاب کنید.'));resolve(dataUrl);};img.src=reader.result;};reader.readAsDataURL(file);});}
 async function previewPurchasePhoto(input){pendingPurchasePhoto=null;const box=$('purchasePhotoPreview');if(!input.files||!input.files[0]){box.hidden=true;box.innerHTML='';return;}try{pendingPurchasePhoto=await compressPurchasePhoto(input.files[0]);box.innerHTML='<img alt="پیش‌نمایش عکس خرید" src="'+pendingPurchasePhoto+'"><button type="button" onclick="clearPurchasePhoto()">حذف عکس</button>';box.hidden=false;}catch(e){input.value='';box.hidden=true;toast(e.message)}}
