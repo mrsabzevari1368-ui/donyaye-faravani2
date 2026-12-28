@@ -43,7 +43,27 @@ function clearAuthToken(){
   }
   localStorage.removeItem('df_token');
 }
-let data=store.get();data.transactions=data.transactions||[];data.notes=data.notes||[];data.days=data.days||{};data.score=data.score||0;data.period=data.period||100;data.dailyAmount=Number(data.dailyAmount||0);data.dreams=data.dreams||[];data.gratitude=data.gratitude||[];data.gratitude21=data.gratitude21||[];data.game=data.game||null;function activateUserData(){data=store.get()||{};data.transactions=data.transactions||[];data.notes=data.notes||[];data.days=data.days||{};data.score=Number(data.score||0);data.period=Number(data.period||100);data.dailyAmount=Number(data.dailyAmount||0);data.dailyCurrency=data.dailyCurrency||'IRT';data.dreams=data.dreams||[];data.gratitude=data.gratitude||[];data.gratitude21=data.gratitude21||[];data.game=data.game||null;data.abundanceGame=data.abundanceGame||null;}
+
+function cleanLegacyWalletTransactions(){
+ const txs=Array.isArray(data.transactions)?data.transactions:[];
+ if(txs.length!==7)return false;
+ const incoming=txs.filter(t=>t.type==='in');
+ const outgoing=txs.filter(t=>t.type==='out');
+ const valid=txs.every(t=>Number.isSafeInteger(Number(t.amount))&&Number(t.amount)>0);
+ const inSum=incoming.reduce((s,t)=>s+Number(t.amount),0);
+ const outSum=outgoing.reduce((s,t)=>s+Number(t.amount),0);
+ if(!valid||incoming.length!==1||outgoing.length!==6||inSum!==20000000||outSum!==43000000)return false;
+ const key=store.key();
+ const backupKey='df_wallet_legacy_backup_'+key;
+ if(!localStorage.getItem(backupKey)){
+  localStorage.setItem(backupKey,JSON.stringify({savedAt:new Date().toISOString(),storeKey:key,transactions:txs}));
+ }
+ data.transactions=[];
+ store.set('transactions',[]);
+ return true;
+}
+
+let data=store.get();data.transactions=data.transactions||[];data.notes=data.notes||[];data.days=data.days||{};data.score=data.score||0;data.period=data.period||100;data.dailyAmount=Number(data.dailyAmount||0);data.dreams=data.dreams||[];data.gratitude=data.gratitude||[];data.gratitude21=data.gratitude21||[];data.game=data.game||null;cleanLegacyWalletTransactions();function activateUserData(){data=store.get()||{};data.transactions=data.transactions||[];data.notes=data.notes||[];data.days=data.days||{};data.score=Number(data.score||0);data.period=Number(data.period||100);data.dailyAmount=Number(data.dailyAmount||0);data.dailyCurrency=data.dailyCurrency||'IRT';data.dreams=data.dreams||[];data.gratitude=data.gratitude||[];data.gratitude21=data.gratitude21||[];data.game=data.game||null;data.abundanceGame=data.abundanceGame||null;cleanLegacyWalletTransactions();}
 let pendingPurchasePhoto=null;let channel='email',token=readAuthToken(),role=localStorage.getItem('df_role')||'user';
 function apiBase(){return 'https://donyae-faravani-api.onrender.com'}async function api(path,body,method='POST'){
   const base=apiBase();
@@ -83,42 +103,6 @@ function apiBase(){return 'https://donyae-faravani-api.onrender.com'}async funct
 function toast(t){const e=$('toast');e.textContent=t;e.style.display='block';setTimeout(()=>e.style.display='none',2600)}function show(id){document.querySelectorAll('.page').forEach(x=>x.classList.remove('active'));$(id).classList.add('active');window.scrollTo(0,0);if(id==='wallet')renderTransactions();if(id==='progress')renderProgress();if(id==='rewards')renderRewards();if(id==='monopoly')renderGame();}
 function save(){store.set('transactions',data.transactions);store.set('days',data.days);store.set('score',data.score);store.set('period',data.period);store.set('dailyAmount',data.dailyAmount);store.set('notes',data.notes);store.set('dreams',data.dreams);store.set('gratitude',data.gratitude);store.set('gratitude21',data.gratitude21||[]);store.set('gratitude21',data.gratitude21);store.set('game',data.game);updateHome();syncState()}
 function totalIn(){return data.transactions.filter(x=>x.type==='in').reduce((a,x)=>a+x.amount,0)}function balance(){return data.transactions.reduce((a,x)=>a+(x.type==='in'?x.amount:-x.amount),0)}
-function diagnoseWallet(){
- const txs=Array.isArray(data.transactions)?data.transactions:[];
- let incoming=0, outgoing=0, explicitOut=0, unknown=0;
- let negativeCount=0, negativeSum=0, invalid=0;
- for(const t of txs){
-  const n=Number(t.amount);
-  if(!Number.isFinite(n)){invalid++;continue;}
-  if(n<0){negativeCount++;negativeSum+=n;}
-  if(t.type==='in')incoming+=n;
-  else{
-   outgoing+=n;
-   if(t.type==='out')explicitOut+=n;
-   else unknown++;
-  }
- }
- let legacy='قابل محاسبه نیست';
- try{legacy=String(txs.reduce((a,x)=>a+(x.type==='in'?x.amount:-x.amount),0));}catch(e){}
- const numeric=incoming-outgoing;
- const lines=[
-  'گزارش تشخیصی کیف پول',
-  'تعداد کل تراکنش‌ها: '+txs.length,
-  'تعداد ورودی‌ها: '+txs.filter(x=>x.type==='in').length,
-  'جمع ورودی‌ها: '+fa(incoming)+' تومان',
-  'تعداد خروجی‌های ثبت‌شده: '+txs.filter(x=>x.type==='out').length,
-  'جمع خروجی‌های ثبت‌شده: '+fa(explicitOut)+' تومان',
-  'تعداد تراکنش با نوع ناشناخته: '+unknown,
-  'جمع سایر خروجی‌ها: '+fa(outgoing-explicitOut)+' تومان',
-  'تعداد مبلغ‌های منفی: '+negativeCount,
-  'جمع مبلغ‌های منفی: '+fa(negativeSum)+' تومان',
-  'مبلغ‌های نامعتبر: '+invalid,
-  'محاسبه فعلی برنامه: '+legacy,
-  'موجودی با محاسبه عددی: '+fa(numeric)+' تومان'
- ];
- const panel=$('walletDiagnostic');
- if(panel){panel.textContent=lines.join('\n');panel.hidden=false;}
-}
 function updateHome(){const completed=Object.keys(data.days).filter(k=>data.days[k]).length;const en=localStorage.getItem('df_lang')==='en';$('balance').textContent=fa(balance())+(en?' Toman':' تومان');$('dayLabel').textContent=en?`Day ${fa(Math.min(completed+1,data.period))} of ${fa(data.period)}`:'روز '+fa(Math.min(completed+1,data.period))+' از '+fa(data.period);$('today').textContent=new Date().toLocaleDateString(en?'en-IE':'fa-IR');const amountLabel=$('dailyAmountLabel');if(amountLabel)amountLabel.textContent=data.dailyAmount>0?(en?'Daily practice amount: ':'مبلغ تمرین روزانه: ')+fa(data.dailyAmount)+(en?' Toman':' تومان'):(en?'Daily amount not set':'مبلغ روزانه تنظیم نشده است');const amountInput=$('dailyAmountInput');if(amountInput&&document.activeElement!==amountInput)amountInput.value=data.dailyAmount||'';}
 async function addTransaction(){const amount=Number($('txAmount').value);if(!Number.isFinite(amount)||amount<=0)return toast('مبلغ معتبر وارد کنید.');let photo=pendingPurchasePhoto;if($('purchasePhoto')&&$('purchasePhoto').files[0]&&!photo){try{photo=await compressPurchasePhoto($('purchasePhoto').files[0]);}catch(e){return toast(e.message)}}data.transactions.unshift({id:Date.now(),type:$('txType').value,amount,note:$('txNote').value.trim(),date:new Date().toISOString(),photo:photo||null});$('txAmount').value='';$('txNote').value='';if($('purchasePhoto'))$('purchasePhoto').value='';pendingPurchasePhoto=null;if($('purchasePhotoPreview')){$('purchasePhotoPreview').innerHTML='';$('purchasePhotoPreview').hidden=true;}save();renderTransactions();toast('خرید امروز ثبت شد.');}
 function compressPurchasePhoto(file){return new Promise((resolve,reject)=>{if(!file.type.startsWith('image/'))return reject(new Error('فقط فایل تصویری انتخاب کنید.'));if(file.size>8*1024*1024)return reject(new Error('حجم عکس باید کمتر از ۸ مگابایت باشد.'));const reader=new FileReader();reader.onerror=()=>reject(new Error('خواندن عکس انجام نشد.'));reader.onload=()=>{const img=new Image();img.onerror=()=>reject(new Error('تصویر معتبر نیست.'));img.onload=()=>{const max=800,scale=Math.min(1,max/Math.max(img.width,img.height)),canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale));canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);const dataUrl=canvas.toDataURL('image/jpeg',0.58);if(dataUrl.length>450000)return reject(new Error('حجم عکس پس از فشرده‌سازی هنوز زیاد است؛ عکس کوچک‌تری انتخاب کنید.'));resolve(dataUrl);};img.src=reader.result;};reader.readAsDataURL(file);});}
@@ -227,7 +211,7 @@ function logout(){token='';role='user';clearAuthToken();localStorage.removeItem(
 function saveDailyAmount(){const amount=Number($('dailyAmountInput').value);if(!Number.isFinite(amount)||amount<0||!Number.isSafeInteger(amount))return toast('مبلغ روزانه باید عدد صحیح و صفر یا بیشتر باشد.');data.dailyAmount=amount;store.set('dailyAmount',amount);save();updateHome();toast('مبلغ روزانه ذخیره شد.');}
 async function saveSetting(){try{const key=$('settingKey').value.trim(),value=JSON.parse($('settingValue').value);const r=await api('/api/admin/settings/'+encodeURIComponent(key),{value},'PUT');toast('تنظیمات ذخیره شد.');$('adminOutput').textContent=JSON.stringify(r.data,null,2)}catch(e){toast(e.message)}}async function loadUsers(){try{const r=await api('/api/admin/users',null,'GET');$('adminOutput').innerHTML=r.data.map(u=>`<div class="entry">${esc(u.display_name)} — ${esc(u.email||u.phone||'')} — ${esc(u.role)} ${u.disabled?'(غیرفعال)':''}</div>`).join('')}catch(e){toast(e.message)}}
 async function sendChat(){const m=$('chatInput').value.trim();if(!m)return;$('chatInput').value='';$('chatLog').innerHTML+=`<div class="bubble me">${esc(m)}</div>`;try{const r=await api('/api/ai/chat',{message:m});$('chatLog').innerHTML+=`<div class="bubble">${esc(r.data.answer)}</div>`}catch(e){$('chatLog').innerHTML+=`<div class="bubble">${esc(e.message)}</div>`}}
-async function syncState(){if(!token)return;try{const safeState={...data,transactions:(data.transactions||[]).map(({photo,...t})=>t)};await api('/api/user/state',{state:safeState},'PUT')}catch(e){console.log('sync',e.message)}}async function loadState(){if(!token)return;try{const r=await api('/api/user/state',null,'GET');if(r.data&&r.data.state){const localPhotos=Object.fromEntries((data.transactions||[]).filter(t=>t.photo).map(t=>[String(t.id),t.photo]));data={...data,...r.data.state};data.dailyAmount=Number(data.dailyAmount||0);data.transactions=(data.transactions||[]).map(t=>({...t,photo:localPhotos[String(t.id)]||t.photo||null}));save();renderTransactions();updateHome();toast('اطلاعات از سرور همگام شد.')}}catch(e){console.log(e.message)}}
+async function syncState(){if(!token)return;try{const safeState={...data,transactions:(data.transactions||[]).map(({photo,...t})=>t)};await api('/api/user/state',{state:safeState},'PUT')}catch(e){console.log('sync',e.message)}}async function loadState(){if(!token)return;try{const r=await api('/api/user/state',null,'GET');if(r.data&&r.data.state){const localPhotos=Object.fromEntries((data.transactions||[]).filter(t=>t.photo).map(t=>[String(t.id),t.photo]));data={...data,...r.data.state};data.dailyAmount=Number(data.dailyAmount||0);data.transactions=(data.transactions||[]).map(t=>({...t,photo:localPhotos[String(t.id)]||t.photo||null}));cleanLegacyWalletTransactions();save();renderTransactions();updateHome();toast('اطلاعات از سرور همگام شد.')}}catch(e){console.log(e.message)}}
 // Property-trading board game: original Persian property names and artwork, using familiar dice, rent, chance, jail and development mechanics.
 const names=['شروع','خیابان بهار','صندوق شانس','خیابان لاله','مالیات شهری','ایستگاه شمال','خیابان سرو','کارت رویداد','خیابان نسترن','خیابان ارغوان','بازداشتگاه','خیابان دریا','شرکت انرژی','خیابان ساحل','خیابان باران','ایستگاه شرق','خیابان سپیدار','صندوق شانس','خیابان یاس','خیابان آفتاب','پارک آزاد','خیابان نیلوفر','کارت رویداد','خیابان کوهستان','خیابان جنگل','ایستگاه جنوب','خیابان نارون','خیابان رز','شرکت آب','خیابان چشمه','برو به بازداشتگاه','خیابان الماس','خیابان کهکشان','صندوق شانس','خیابان ستاره','ایستگاه غرب','کارت رویداد','خیابان قصر','مالیات لوکس','خیابان فراوانی'];const prices={1:60,3:60,5:200,6:100,8:100,9:120,11:140,12:150,13:140,14:160,15:200,16:180,18:180,19:200,21:220,23:220,24:240,25:200,26:260,27:260,28:150,29:280,31:300,32:320,34:350,35:200,37:400};const colors={1:'#8b5a2b',3:'#8b5a2b',6:'#8ed4ef',8:'#8ed4ef',9:'#8ed4ef',11:'#d83b86',13:'#d83b86',14:'#d83b86',16:'#f28c28',18:'#f28c28',19:'#f28c28',21:'#d92929',23:'#d92929',24:'#d92929',26:'#f6d547',27:'#f6d547',29:'#f6d547',31:'#27864b',32:'#27864b',34:'#27864b',37:'#214caa'};
 
