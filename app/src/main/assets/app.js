@@ -1286,33 +1286,52 @@ function startAbundanceGame() {
   toast('بازی فراوانی و روزشمار ' + fa(days) + ' روزه آغاز شد.');
 }
 
+function goBack(){
+  const history=window.__dfPageHistory||(window.__dfPageHistory=[]);
+  const previous=history.pop();
+  if(previous){
+    window.__dfGoingBack=true;
+    show(previous);
+  }else{
+    show('home');
+  }
+}
 function show(id){
+  const isGuest=!!(guestMode&&!currentUser);
+  if(isGuest&&id==='settings')id='account';
   const target=$(id);
   if(!target)return;
 
-  const isGuest=!!(guestMode&&!currentUser);
+  if(!window.__dfGoingBack){
+    const active=document.querySelector('.page.active');
+    if(active&&active.id!==id&&active.id!=='account'&&id!=='account'){
+      const history=window.__dfPageHistory||(window.__dfPageHistory=[]);
+      history.push(active.id);
+      if(history.length>30)history.shift();
+    }
+  }else{
+    window.__dfGoingBack=false;
+  }
 
   if(isGuest&&!['home','abundance','monopoly','account'].includes(id)){
     toast('این بخش برای کاربران ثبت‌نام‌شده است؛ ابتدا وارد حساب شوید.');
     return;
   }
-
   if(!currentUser&&!isGuest&&id!=='account'){
     toast('ابتدا وارد شوید یا به‌عنوان مهمان ادامه دهید.');
     document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
     $('account').classList.add('active');
- const backButton=$('backToMenuButton');if(backButton)backButton.hidden=true;
+    const backButton=$('backToMenuButton');
+    if(backButton)backButton.hidden=true;
     window.scrollTo(0,0);
     return;
   }
-
   if(id!=='abundance'&&getAb()&&getAb().status==='active')checkAbundanceDay();
-
   document.querySelectorAll('.page').forEach(page=>page.classList.remove('active'));
   target.classList.add('active');
- const backButton=$('backToMenuButton');if(backButton)backButton.hidden=(id==='home'||id==='account');
+  const backButton=$('backToMenuButton');
+  if(backButton)backButton.hidden=(id==='home'||id==='account');
   window.scrollTo(0,0);
-
   if(id==='wallet')renderTransactions();
   if(id==='progress')renderProgress();
   if(id==='rewards')renderRewards();
@@ -1320,12 +1339,10 @@ function show(id){
   if(id==='settings')initGameSoundSettings();
   if(id==='abundance')loadAbundanceStatus().catch(e=>toast(e.message||'دریافت وضعیت بازی ناموفق بود.'));
   if(id==='mind')renderGratitude21();
-
   if(id==='library'){
     if(token)loadPublishedContent();
     if(currentUser&&currentUser.role==='admin')loadAdminContent();
   }
-
   updateHome();
   renderProgress();
 }
