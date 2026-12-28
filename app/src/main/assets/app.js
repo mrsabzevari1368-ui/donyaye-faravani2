@@ -2547,7 +2547,7 @@ async function loadAbundanceStatus(){
  const current=days.find(x=>Number(x.day_number)===Number(g.currentDay));
  const today=current?String(current.local_date).slice(0,10):'';
  data.abundanceGame={
-  id:g.id,status:g.status,duration:g.duration,currentDay:g.currentDay,
+  id:g.id,status:g.status,duration:g.duration,currentDay:g.currentDay,cancelledDay:Number(g.cancelledDay||0),
   baseAmount:String(g.baseAmount||0),
   dailyAmount:String(g.dailyBudget||0),
   spent:String(g.spent||0),
@@ -2574,13 +2574,21 @@ function renderAbundance(){
  renderAbundanceFinance(g);
 
  if(g.status!=='active'){
-  $('abundanceResult').innerHTML='<h3>'+
-   (g.status==='completed'?'تبریک! بازی را با موفقیت تمام کردید.':'بازی با شکست پایان یافت.')+
-   '</h3><p>روزهای تکمیل‌شده: '+
-   fa(g.status==='completed'?g.duration:Math.max(0,g.currentDay-1))+
-   ' از '+fa(g.duration)+'</p><button onclick="resetAbundanceGame()">شروع بازی جدید</button>';
+  const cancelled=g.status==='cancelled';
+  const completed=g.status==='completed';
+  const title=completed
+   ?'تبریک! بازی را با موفقیت تمام کردید.'
+   :cancelled?'بازی به درخواست شما لغو شد.':'بازی با شکست پایان یافت.';
+  const detail=completed
+   ?'دوره '+fa(g.duration)+' روزه با موفقیت تکمیل شد.'
+   :cancelled
+    ?'لغو در روز '+fa(g.cancelledDay||g.currentDay)+' انجام شد.'
+    :'بازی در روز '+fa(g.currentDay)+' به علت رعایت‌نشدن بودجه روزانه شکست خورد.';
+  const survived=completed?g.duration:Math.max(0,Number(g.currentDay)-1);
+  $('abundanceResult').innerHTML='<h3>'+title+'</h3><p>'+detail+
+   '</p><p>روزهای کامل‌شده: '+fa(survived)+' از '+fa(g.duration)+'</p>';
   return;
- }
+}
 
  const spent=Number(g.spent||0);
  const budget=Number(g.dailyAmount||0);
@@ -2629,10 +2637,73 @@ async function spendAbundance(){
  }catch(e){toast(e.message||'ثبت هزینه انجام نشد.');}
 }
 
+
+async function loadAbundanceHistory(){
+ if(!token)return toast('برای مشاهده تاریخچه ابتدا وارد حساب کاربری شوید.');
+ const panel=$('abundanceHistory');
+ panel.hidden=false;
+ panel.innerHTML='<p>در حال دریافت تاریخچه بازی‌ها...</p>';
+ try{
+  const r=await api('/api/abundance/history',null,'GET');
+  const d=r.data||{};
+  const st=d.stats||{};
+  const sessions=d.sessions||[];
+  const statsHtml='<div class="ab-history-stats">'+
+   '<div><small>کل بازی‌ها</small><b>'+fa(st.total||0)+'</b></div>'+
+   '<div><small>موفق</small><b>'+fa(st.completed||0)+'</b></div>'+
+   '<div><small>لغوشده</small><b>'+fa(st.cancelled||0)+'</b></div>'+
+   '<div><small>شکست‌خورده</small><b>'+fa(st.failed||0)+'</b></div></div>';
+
+  const items=sessions.map(x=>{
+   const status=x.status;
+   const completed=status==='completed';
+   const cancelled=status==='cancelled';
+   const failed=status==='failed';
+   const label=completed?'موفق':cancelled?'لغوشده':failed?'شکست‌خورده':'فعال';
+   const day=Number(x.current_day||1);
+   const duration=Number(x.duration_days||0);
+   const fullDays=completed?duration:Math.max(0,day-1);
+   const reason=completed
+    ?'تمام '+fa(duration)+' روز با موفقیت تکمیل شد.'
+    :cancelled
+     ?'لغو به درخواست کاربر در روز '+fa(x.cancelled_day||day)+'.'
+     :failed
+      ?'شکست در روز '+fa(day)+' به علت رعایت‌نشدن بودجه روزانه.'
+      :'این بازی هنوز فعال است.';
+   const date=x.started_at?new Date(x.started_at).toLocaleDateString('fa-IR'):'-';
+   return '<article class="ab-history-item">'+
+    '<div class="ab-history-head"><b>دوره '+fa(duration)+' روزه</b><span class="ab-history-status">'+label+'</span></div>'+
+    '<p>تاریخ شروع: '+esc(date)+'</p>'+
+    '<p>روزهای کامل‌شده: '+fa(fullDays)+' از '+fa(duration)+'</p>'+
+    '<p>'+reason+'</p>'+
+    '<small>مبلغ پایه: '+moneyText(x.base_amount||0,'IRT')+'</small>'+
+    '</article>';
+  }).join('');
+
+  panel.innerHTML='<h3>خلاصه عملکرد بازی‌ها</h3>'+statsHtml+
+   '<h3>دوره‌های قبلی</h3>'+
+   (items||'<p>هنوز سابقه‌ای از بازی فراوانی ثبت نشده است.</p>');
+ }catch(e){
+  panel.innerHTML='<p>دریافت تاریخچه ناموفق بود.</p>';
+  toast(e.message||'دریافت تاریخچه انجام نشد.');
+ }
+}
+
 function increaseAbundanceDaily(){toast('بودجه روزهای بعد به‌صورت خودکار و بر اساس مبلغ پایه محاسبه می‌شود.');}
-function finishAbundanceGame(){toast('بازی با تکمیل روز آخر یا رعایت‌نکردن بودجه روزانه پایان می‌یابد.');}
+async function finishAbundanceGame(){
+ const g=getAb();
+ if(!g||g.status!=='active')return toast('بازی فعالی برای لغو وجود ندارد.');
+ if(!confirm('آیا مطمئن هستید بازی فراوانی لغو شود؟ این بازی در تاریخچه باقی می‌ماند و قابل ادامه نیست.'))return;
+ try{
+  await api('/api/abundance/cancel',{});
+  await loadAbundanceStatus();
+  await loadAbundanceHistory();
+  toast('بازی لغو شد و در تاریخچه ثبت گردید.');
+ }catch(e){
+  toast(e.message||'لغو بازی انجام نشد.');
+ }
+}
 function resetAbundanceGame(){
  if(getAb()&&getAb().status==='active')return toast('بازی فعالی وجود دارد و امکان شروع مجدد نیست.');
- data.abundanceGame=null;
- renderAbundance();
+ $('abundanceResult').hidden=true;
 }

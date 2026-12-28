@@ -997,3 +997,16 @@ body:has(#account.active) .bottom-nav {
 .ab-finance-entry small{margin-top:4px}
 .ab-finance-entry> b{white-space:nowrap;color:#075b40}
 @media(min-width:600px){.ab-finance-summary{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+/* Abundance game history and cancellation */
+.ab-history-tools{margin:12px 0}
+.ab-history{margin:12px 0}
+.ab-history-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:12px 0 18px}
+.ab-history-stats>div{padding:12px;border:1px solid #d9e5dc;border-radius:12px;background:#f5f8f5;display:flex;justify-content:space-between;gap:8px}
+.ab-history-stats small{color:#64756b}
+.ab-history-stats b{color:#075b40}
+.ab-history-item{padding:13px;margin:10px 0;border:1px solid #dce5dd;border-radius:13px;background:#fbfcfa}
+.ab-history-item p{margin:7px 0;font-size:13px}
+.ab-history-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.ab-history-status{font-size:12px;padding:4px 9px;border-radius:20px;background:#edf5ef;color:#315b48}
+.ab-cancel-button{margin:10px 0;padding:11px 18px;border:1px solid #b94a48;border-radius:11px;background:#fff0ef;color:#9e2927;font-weight:700}

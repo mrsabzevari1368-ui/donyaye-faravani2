@@ -282,7 +282,22 @@ async function migrateAbundanceGameSchema() {
       )
     `);
 
-    await client.query(`
+    // Allow user-cancelled sessions and retain their history.
+await client.query(`
+  ALTER TABLE abundance_game_sessions
+  DROP CONSTRAINT IF EXISTS abundance_game_sessions_status_check
+`);
+await client.query(`
+  ALTER TABLE abundance_game_sessions
+  ADD CONSTRAINT abundance_game_sessions_status_check
+  CHECK (status IN ('active','completed','failed','cancelled'))
+`);
+await client.query(`
+  ALTER TABLE abundance_game_sessions
+  ADD COLUMN IF NOT EXISTS cancelled_at TIMESTAMPTZ,
+  ADD COLUMN IF NOT EXISTS cancelled_day INTEGER
+`);
+await client.query(`
       CREATE UNIQUE INDEX IF NOT EXISTS abundance_one_active_session_per_user
       ON abundance_game_sessions(user_id)
       WHERE status = 'active'
@@ -1606,7 +1621,7 @@ app.get('/api/abundance/status', requireAuth, async (req,res) => {
     );
     res.json({data:{
       id:game.id,status:game.status,duration:Number(game.duration_days),
-      currentDay:Number(game.current_day),baseAmount:String(game.base_amount),
+      currentDay:Number(game.current_day),cancelledDay:Number(game.cancelled_day||0),baseAmount:String(game.base_amount),
       currency:game.currency,timezone:game.timezone,
       dailyBudget:current?String(current.allocated_amount):'0',
       spent:current?String(current.spent_amount):'0',
@@ -1617,6 +1632,94 @@ app.get('/api/abundance/status', requireAuth, async (req,res) => {
     console.error('Abundance status:',e);
     res.status(500).json({error:'دریافت وضعیت بازی انجام نشد.'});
   } finally { client.release(); }
+});
+
+
+app.post('/api/abundance/cancel', requireAuth, async (req,res) => {
+  const client = await pool.connect();
+  let inTransaction = false;
+  try {
+    // ابتدا تسویه روزانه؛ لغو نباید مانع ثبت شکست قطعی شود.
+    await settleAbundanceSession(client, req.user.id);
+    await client.query('BEGIN');
+    inTransaction = true;
+
+    const sr = await client.query(
+      "SELECT * FROM abundance_game_sessions WHERE user_id=$1 AND status='active' FOR UPDATE",
+      [req.user.id]
+    );
+
+    if (!sr.rowCount) {
+      await client.query('ROLLBACK');
+      inTransaction = false;
+      return res.status(409).json({error:'بازی فعالی برای لغو وجود ندارد.'});
+    }
+
+    const game = sr.rows[0];
+    const updated = await client.query(
+      `UPDATE abundance_game_sessions
+       SET status='cancelled', cancelled_at=NOW(),
+           cancelled_day=current_day, updated_at=NOW()
+       WHERE id=$1
+       RETURNING current_day,cancelled_day`,
+      [game.id]
+    );
+
+    await client.query('COMMIT');
+    inTransaction = false;
+    return res.json({
+      ok:true,
+      status:'cancelled',
+      cancelledDay:Number(updated.rows[0].cancelled_day),
+      message:'بازی لغو شد و در تاریخچه باقی ماند.'
+    });
+  } catch(e) {
+    if (inTransaction) {
+      try { await client.query('ROLLBACK'); } catch (_) {}
+    }
+    console.error('Abundance cancel:',e);
+    return res.status(500).json({error:'لغو بازی انجام نشد.'});
+  } finally {
+    client.release();
+  }
+});
+
+app.get('/api/abundance/history', requireAuth, async (req,res) => {
+  try {
+    const statsResult = await pool.query(
+      `SELECT COUNT(*) AS total,
+        COUNT(*) FILTER (WHERE status='completed') AS completed,
+        COUNT(*) FILTER (WHERE status='cancelled') AS cancelled,
+        COUNT(*) FILTER (WHERE status='failed') AS failed
+       FROM abundance_game_sessions WHERE user_id=$1`,
+      [req.user.id]
+    );
+
+    const sessionsResult = await pool.query(
+      `SELECT id,status,duration_days,current_day,base_amount::text,
+        started_at,completed_at,failed_at,cancelled_at,cancelled_day
+       FROM abundance_game_sessions
+       WHERE user_id=$1
+       ORDER BY created_at DESC`,
+      [req.user.id]
+    );
+
+    const row = statsResult.rows[0];
+    return res.json({
+      data:{
+        stats:{
+          total:Number(row.total),
+          completed:Number(row.completed),
+          cancelled:Number(row.cancelled),
+          failed:Number(row.failed)
+        },
+        sessions:sessionsResult.rows
+      }
+    });
+  } catch(e) {
+    console.error('Abundance history:',e);
+    return res.status(500).json({error:'دریافت تاریخچه بازی‌ها انجام نشد.'});
+  }
 });
 
 app.post('/api/abundance/spend', requireAuth, async (req,res) => {
