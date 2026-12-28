@@ -922,9 +922,10 @@ window.addEventListener('online',()=>{
 window.addEventListener('offline',()=>{
   const status=$('status');
   if(status){
-    status.textContent='● آفلاین';
+    status.textContent='● در حال بررسی اتصال سرور...';
     status.style.color='#ffe1a8';
   }
+  setTimeout(()=>checkServer(),2000);
 });
 
 document.addEventListener('visibilitychange',()=>{
@@ -1130,7 +1131,7 @@ function applyRoleUI(){
 
   document.querySelectorAll('#home .tiles .menu-tile').forEach(tile=>{
     const action=tile.getAttribute('onclick')||'';
-    const allowed=action.includes("show('abundance')")||action.includes("show('monopoly')");
+    const allowed=action.includes("show('abundance')")||action.includes("show('monopoly')")||action.includes("show('settings')");
     tile.hidden=isGuest&&!allowed;
     tile.style.display=isGuest&&!allowed?'none':'';
   });
@@ -1144,7 +1145,8 @@ function applyRoleUI(){
     const action=button.getAttribute('onclick')||'';
     const allowed=action.includes("show('home')")||
       action.includes("show('monopoly')")||
-      action.includes("show('account')");
+      action.includes("show('account')")||
+      action.includes("show('settings')");
     button.hidden=isGuest&&!allowed;
     button.style.display=isGuest&&!allowed?'none':'';
   });
