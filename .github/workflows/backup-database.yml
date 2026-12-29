@@ -1,4 +1,5 @@
-name: Encrypted PostgreSQL Backup
+
+name: Encrypted PostgreSQL Backup and Restore Test
 
 on:
   workflow_dispatch:
@@ -11,13 +12,27 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: test-only-password
+          POSTGRES_DB: backup_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d backup_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+
     steps:
       - name: Install PostgreSQL client
         run: |
           sudo apt-get update
           sudo apt-get install -y postgresql-client openssl
 
-      - name: Create encrypted backup
+      - name: Create backup and test restore
         env:
           DATABASE_URL: ${{ secrets.DB_URL }}
           BACKUP_PASSWORD: ${{ secrets.BACKUP_ENCRYPTION_PASSWORD }}
@@ -25,8 +40,8 @@ jobs:
           set -euo pipefail
           umask 077
 
-          test -n "$DATABASE_URL" || exit 1
-          test -n "$BACKUP_PASSWORD" || exit 1
+          test -n "$DATABASE_URL"
+          test -n "$BACKUP_PASSWORD"
 
           export PGSSLMODE=require
 
@@ -34,6 +49,17 @@ jobs:
             --format=custom \
             "$DATABASE_URL" \
             --file=/tmp/database.dump
+
+          test -s /tmp/database.dump
+          pg_restore --list /tmp/database.dump >/dev/null
+
+          PGPASSWORD=test-only-password pg_restore \
+            --exit-on-error --no-owner --no-acl \
+            --host=127.0.0.1 --port=5432 \
+            --username=postgres --dbname=backup_test \
+            /tmp/database.dump
+
+          echo "Temporary database restore succeeded."
 
           openssl enc -aes-256-cbc -salt -pbkdf2 -iter 600000 \
             -in /tmp/database.dump \
@@ -49,5 +75,5 @@ jobs:
         with:
           name: donyae-faravani-database-backup
           path: /tmp/database.dump.enc
-          retention-days: 1
+          retention-days: 90
           if-no-files-found: error
