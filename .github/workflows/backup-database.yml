@@ -53,6 +53,8 @@ jobs:
           test -s /tmp/database.dump
           pg_restore --list /tmp/database.dump >/dev/null
 
+          unset PGSSLMODE
+
           PGPASSWORD=test-only-password pg_restore \
             --exit-on-error --no-owner --no-acl \
             --host=127.0.0.1 --port=5432 \
