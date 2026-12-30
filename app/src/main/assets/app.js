@@ -3,22 +3,26 @@ let guestMode=localStorage.getItem('df_guest')==='1';
 const $=id=>document.getElementById(id);const fa=n=>Number(n||0).toLocaleString(localStorage.getItem('df_lang')==='en'?'en-US':'fa-IR');
 const store={key(){try{const u=JSON.parse(localStorage.getItem('df_user')||'null');if(u&&u.id)return 'df5_user_'+String(u.id)}catch(e){}return 'df5_guest'},get(){try{return JSON.parse(localStorage.getItem(this.key())||'{}')}catch(e){return{}}},set(k,v){const d=this.get();d[k]=v;localStorage.setItem(this.key(),JSON.stringify(d));}};
 function readAuthToken(){
+  const fallbackToken=localStorage.getItem('df_token')||'';
   if(window.NativeAuth&&window.NativeAuth.getAuthToken){
     try{
       const nativeToken=window.NativeAuth.getAuthToken();
       if(nativeToken)return nativeToken;
-      const legacyToken=localStorage.getItem('df_token')||'';
-      if(legacyToken&&window.NativeAuth.saveAuthToken(legacyToken)){
+      if(fallbackToken&&window.NativeAuth.saveAuthToken(fallbackToken)){
         localStorage.removeItem('df_token');
-        return legacyToken;
+        return fallbackToken;
       }
-      return '';
+      return fallbackToken;
     }catch(e){
-      console.error('Secure token storage unavailable:',e);
-      return '';
+      console.error('Secure token storage unavailable; using recovery copy:',e);
+      if(fallbackToken){
+        try{window.NativeAuth.saveAuthToken(fallbackToken);}
+        catch(saveError){console.error('Secure token recovery failed:',saveError);}
+      }
+      return fallbackToken;
     }
   }
-  return localStorage.getItem('df_token')||'';
+  return fallbackToken;
 }
 function persistAuthToken(value){
   token=value||'';
@@ -815,7 +819,7 @@ async function saveFaravaniAdminChapter(){
 document.addEventListener('DOMContentLoaded',loadFaravaniBookChapters);
 
 // Do not trust the saved role label. The server verifies the token and returns the authoritative role.
-applyRoleUI();if(token)refreshSession();
+applyRoleUI(); // Session restoration runs once during startup.
 
 // Complete Persian/English interface dictionary. Persian remains the default.
 const UI_TRANSLATIONS={
