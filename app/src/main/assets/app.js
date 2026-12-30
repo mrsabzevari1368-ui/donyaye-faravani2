@@ -1382,7 +1382,8 @@ function updateHome() {
   const period = active ? Number(active.duration) : Number(data.period || 100);
   const day = active ? Number(active.currentDay) : Math.min(completed + 1, period);
   const en = localStorage.getItem('df_lang') === 'en';
-  $('balance').textContent = fa(balance()) + (en ? ' Toman' : ' تومان');
+  const balanceEl = $('balance');
+  if (balanceEl) balanceEl.textContent = fa(balance()) + (en ? ' Toman' : ' تومان');
   $('dayLabel').textContent = en ? `Day ${fa(day)} of ${fa(period)}` : 'روز ' + fa(day) + ' از ' + fa(period);
   $('today').textContent = new Date().toLocaleDateString(en ? 'en-IE' : 'fa-IR');
   const label = $('dailyAmountLabel');
@@ -2431,6 +2432,9 @@ async function verifyOtp() {
 }
 
 async function passwordLogin() {
+  const msg = $('authMsg');
+  if (msg) msg.textContent = 'در حال اجرای ورود...';
+  console.log('Faravani: passwordLogin clicked');
   try {
     const result = await api('/api/auth/login', {
       username: $('loginUsername').value.trim(),
