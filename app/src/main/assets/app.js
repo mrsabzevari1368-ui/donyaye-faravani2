@@ -1220,7 +1220,7 @@ function applyRoleUI(){
     if($('loginFields'))$('loginFields').hidden=true;
     if($('forgotFields'))$('forgotFields').hidden=true;
   }else{
-    setAuthMode(window.authMode||'register');
+    setAuthMode(window.authMode||'login');
   }
 
   document.querySelectorAll('#home .tiles .menu-tile').forEach(tile=>{
