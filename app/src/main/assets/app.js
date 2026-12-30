@@ -1445,7 +1445,9 @@ function show(id){
   if(id==='settings')initGameSoundSettings();
   if(id==='abundance'){
     renderAbundance();
-    loadAbundanceStatus().catch(e=>{
+    loadAbundanceStatus().then(()=>{
+      if(token)loadAbundanceHistory();
+    }).catch(e=>{
       if(getAb())renderAbundance();
       toast(e.message||'دریافت وضعیت بازی ناموفق بود.');
     });
@@ -2552,17 +2554,24 @@ window.faravanaTogglePassword = function(inputId, button) {
 
 async function loadAbundanceStatus(){
  if(!token){
+  if(getAb()&&getAb().status==='active'){
+   renderAbundance();
+   return;
+  }
   $('abundanceSetup').hidden=false;
   $('abundanceActive').hidden=true;
   $('abundanceFinance').hidden=true;
   $('abundanceResult').hidden=true;
-  toast('برای بازی فراوانی ابتدا وارد حساب کاربری شوید.');
   return;
  }
  if(getAb())renderAbundance();
  const r=await api('/api/abundance/status',null,'GET');
  const g=r.data;
  if(!g){
+  if(getAb()&&getAb().status==='active'){
+   renderAbundance();
+   return;
+  }
   data.abundanceGame=null;
   store.set('abundanceGame',null);
   renderAbundance();
