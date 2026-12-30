@@ -1,3 +1,16 @@
+window.addEventListener('error',function(e){
+  const msg='خطای JavaScript: '+(e.message||'نامشخص')+' | خط '+(e.lineno||'?');
+  console.error(msg);
+  const el=document.getElementById('authMsg');
+  if(el)el.textContent=msg;
+});
+window.addEventListener('unhandledrejection',function(e){
+  const reason=e.reason;
+  const msg='خطای اجرای درخواست: '+(reason&&reason.message?reason.message:String(reason||'نامشخص'));
+  console.error(msg);
+  const el=document.getElementById('authMsg');
+  if(el)el.textContent=msg;
+});
 let currentUser=null;
 let guestMode=localStorage.getItem('df_guest')==='1';
 const $=id=>document.getElementById(id);const fa=n=>Number(n||0).toLocaleString(localStorage.getItem('df_lang')==='en'?'en-US':'fa-IR');
