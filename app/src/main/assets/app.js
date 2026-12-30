@@ -26,7 +26,9 @@ function persistAuthToken(value){
     if(!window.NativeAuth.saveAuthToken(token)){
       throw new Error('ذخیره امن نشست انجام نشد؛ لطفاً دوباره تلاش کنید.');
     }
-    localStorage.removeItem('df_token');
+    // Keep a backup for recovery if Android restores preferences without the Keystore key.
+    if(token)localStorage.setItem('df_token',token);
+    else localStorage.removeItem('df_token');
     return;
   }
   if(token)localStorage.setItem('df_token',token);
