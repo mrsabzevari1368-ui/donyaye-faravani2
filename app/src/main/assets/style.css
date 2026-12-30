@@ -1386,3 +1386,33 @@ nav button{
   #account:has(#loginFields:not([hidden])) {padding:54px 13px 22px !important;}
   #account:has(#loginFields:not([hidden])) .auth-card {padding:23px 17px 20px;}
 }
+/* FARAVANA ACTUAL LOGIN SCREEN - emerald and gold */
+#account:has(#loginFields:not([hidden])){min-height:100vh!important;padding:24px 14px 28px!important;background:radial-gradient(ellipse at 50% 13%,rgba(29,160,103,.28),transparent 36%),radial-gradient(ellipse at 4% 92%,rgba(213,174,73,.13),transparent 28%),linear-gradient(155deg,#063b2b 0%,#022719 58%,#011d15 100%)!important}
+#account:has(#loginFields:not([hidden])) .auth-screen{width:100%;max-width:440px;margin:0 auto;padding:8px 0 18px}
+#account:has(#loginFields:not([hidden])) .auth-brand{text-align:center;padding:8px 8px 22px}
+#account:has(#loginFields:not([hidden])) .auth-symbol{width:94px;height:94px;border:2px solid #e8c65f;border-radius:27px;background:linear-gradient(145deg,#087a4c,#003a27);color:#f6d46f;font-size:66px;box-shadow:0 0 0 7px #e6c25814,0 0 35px #e4be4b40,inset 0 2px 8px #ffffff30}
+#account:has(#loginFields:not([hidden])) .auth-brand h2{margin:12px 0 4px;color:#f2d47a;font-size:clamp(25px,6vw,32px);font-weight:900;text-shadow:0 2px 10px #001c13}
+#account:has(#loginFields:not([hidden])) .auth-brand p{margin:0;color:#d9e8bd;font-size:14px;font-weight:700}
+#account:has(#loginFields:not([hidden])) .auth-card{position:relative;max-width:440px;padding:27px 22px 23px;border:2px solid #dcb94e;border-radius:27px;background:linear-gradient(155deg,#fffdf5,#f6f0df);box-shadow:0 18px 40px #00170f99,inset 0 0 0 5px #ffffff9e}
+#account:has(#loginFields:not([hidden])) .auth-language{position:static;display:flex;justify-content:flex-start;align-items:center;width:max-content;margin:0 0 20px auto;padding:0}
+#account:has(#loginFields:not([hidden])) .auth-language label,#account:has(#loginFields:not([hidden])) .auth-language-flag{display:none}
+#account:has(#loginFields:not([hidden])) .auth-language select{min-width:94px;width:auto;min-height:40px;padding:5px 13px;border:1px solid #d7b84f;border-radius:14px;background:#06432d;color:#fff8df;font-size:14px;font-weight:800}
+#account:has(#loginFields:not([hidden])) .auth-card-title{margin:0 0 22px;text-align:center;color:#075333;font-size:clamp(20px,5vw,25px);font-weight:900}
+#account:has(#loginFields:not([hidden])) #loginFields>label{display:block;margin:14px 0 7px;color:#315b43;font-size:13px;font-weight:800;text-align:right}
+#account:has(#loginFields:not([hidden])) #loginFields>input,#account:has(#loginFields:not([hidden])) #loginFields .password-field input{width:100%;min-height:54px;padding:0 15px;border:1.5px solid #d7c49b;border-radius:15px;background:#fff;color:#173b2d;font-size:15px;text-align:right}
+#account:has(#loginFields:not([hidden])) #loginFields .password-field{display:flex;gap:8px;align-items:stretch}
+#account:has(#loginFields:not([hidden])) #loginFields .password-toggle{min-width:48px;min-height:52px;border:1px solid #d7bd75;border-radius:13px;background:#f7efd9;color:#956c1c}
+#account:has(#loginFields:not([hidden])) #loginFields>.primary{display:block;width:100%;min-height:57px;margin-top:22px;border:2px solid #e4c35d;border-radius:16px;background:linear-gradient(135deg,#087a42,#004326);color:#fff;font-size:17px;font-weight:900;box-shadow:0 5px 0 #00351f,0 10px 18px #06452b35}
+#account:has(#loginFields:not([hidden])) #loginFields>.text-action{display:block;width:100%;margin:12px 0 0;padding:7px;border:0;background:transparent;color:#08713e;font-size:14px;font-weight:800;box-shadow:none}
+#account:has(#loginFields:not([hidden])) #loginFields>.text-action[onclick="toggleOtpLogin(true)"]{display:none}
+#account:has(#loginFields:not([hidden])) #loginOtpFields{display:none!important}
+#account:has(#loginFields:not([hidden])) .auth-divider{display:flex!important;align-items:center;gap:14px;margin:17px 0 10px;color:#a27c2c;font-weight:800}
+#account:has(#loginFields:not([hidden])) .auth-divider:before,#account:has(#loginFields:not([hidden])) .auth-divider:after{content:"";height:1px;flex:1;background:#d7b75d}
+#account:has(#loginFields:not([hidden])) .auth-bottom-actions{display:flex!important;flex-direction:column;gap:8px;margin:0;text-align:center}
+#account:has(#loginFields:not([hidden])) .auth-bottom-actions .auth-guest{display:block!important;order:1;width:100%;min-height:49px;border:1px solid #b8d5a5;border-radius:14px;background:linear-gradient(135deg,#e1efcf,#c6e2ad);color:#14532f;font-size:15px;font-weight:800;box-shadow:none}
+#account:has(#loginFields:not([hidden])) .auth-bottom-actions .auth-register-link{display:block!important;order:2;width:100%;min-height:43px;margin:0;padding:8px;border:0;background:transparent;color:#08713e;font-size:15px;font-weight:900;box-shadow:none}
+#account:has(#loginFields:not([hidden])) #sessionInfo,#account:has(#loginFields:not([hidden])) #userSessionInfo,#account:has(#loginFields:not([hidden])) .auth-card>.muted{display:none!important}
+#account:has(#loginFields:not([hidden])) .auth-footer{display:block!important;margin:24px 0 0;text-align:center;color:#f4d77e;font-size:14px;font-weight:800;text-shadow:0 2px 7px #001c13}
+#account:has(#loginFields:not([hidden])) #authMsg:empty{display:none}
+#account:has(#loginFields:not([hidden])) #authMsg{margin-top:12px;color:#a13d31;text-align:center}
+@media(max-width:380px){#account:has(#loginFields:not([hidden])){padding:20px 10px!important}#account:has(#loginFields:not([hidden])) .auth-symbol{width:78px;height:78px;font-size:54px}#account:has(#loginFields:not([hidden])) .auth-card{padding:21px 15px 19px}}
