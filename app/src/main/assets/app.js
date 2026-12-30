@@ -355,6 +355,10 @@ async function refreshSession(){
     localStorage.removeItem('df_user');activateUserData();
     applyRoleUI();
     show(guestMode?'home':'account');
+    if($('authMsg')) $('authMsg').textContent =
+      'گزارش نشست: توکن بازیابی نشد. حافظه اندروید: ' +
+      (window.NativeAuth && window.NativeAuth.getAuthToken ? 'در دسترس' : 'در دسترس نیست') +
+      '؛ نسخه پشتیبان: ' + (localStorage.getItem('df_token') ? 'وجود دارد' : 'وجود ندارد');
     return false;
   }
   try{
@@ -380,6 +384,8 @@ async function refreshSession(){
       localStorage.removeItem('df_user');activateUserData();
       applyRoleUI();
       show(guestMode?'home':'account');
+      if($('authMsg')) $('authMsg').textContent =
+        'گزارش نشست: توکن به سرور ارسال شد، اما سرور آن را رد کرد (401).';
       return false;
     }
     try{
