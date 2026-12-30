@@ -985,7 +985,7 @@ function checkAbundanceDay(){const g=getAb();if(!g||g.status!=='active')return;c
 function renderAbundanceFinance(g){
  const panel=$('abundanceFinance');
  if(!panel)return;
- panel.hidden=!g;
+ if(!g)panel.hidden=true;
  if(!g)return;
 
  const asBig=v=>{
@@ -1445,9 +1445,9 @@ function show(id){
   if(id==='settings')initGameSoundSettings();
   if(id==='abundance'){
     renderAbundance();
-    loadAbundanceStatus().then(()=>{
-      if(token)loadAbundanceHistory();
-    }).catch(e=>{
+    $('abundanceFinance').hidden=true;
+    $('abundanceHistory').hidden=true;
+    loadAbundanceStatus().catch(e=>{
       if(getAb())renderAbundance();
       toast(e.message||'دریافت وضعیت بازی ناموفق بود.');
     });
@@ -2674,6 +2674,19 @@ async function spendAbundance(){
  }catch(e){toast(e.message||'ثبت هزینه انجام نشد.');}
 }
 
+
+async function toggleAbundanceHistory(){
+ const panel=$('abundanceHistory');
+ if(!panel)return;
+ if(panel.hidden)loadAbundanceHistory();
+ else panel.hidden=true;
+}
+function toggleAbundanceFinance(){
+ const panel=$('abundanceFinance');
+ if(!panel)return;
+ panel.hidden=!panel.hidden;
+ if(!panel.hidden)panel.scrollIntoView({behavior:'smooth',block:'start'});
+}
 
 async function loadAbundanceHistory(){
  if(!token)return toast('برای مشاهده تاریخچه ابتدا وارد حساب کاربری شوید.');

@@ -1416,3 +1416,37 @@ nav button{
 #account:has(#loginFields:not([hidden])) #authMsg:empty{display:none}
 #account:has(#loginFields:not([hidden])) #authMsg{margin-top:12px;color:#a13d31;text-align:center}
 @media(max-width:380px){#account:has(#loginFields:not([hidden])){padding:20px 10px!important}#account:has(#loginFields:not([hidden])) .auth-symbol{width:78px;height:78px;font-size:54px}#account:has(#loginFields:not([hidden])) .auth-card{padding:21px 15px 19px}}
+
+
+/* ABUNDANCE GAME — calm, focused active-play layout */
+.ab-heading{margin-bottom:2px}
+.ab-subtitle{margin:-5px 2px 14px;color:#71847a;font-size:12px;font-weight:600}
+.ab-history-tools{display:flex;justify-content:flex-end;margin:10px 0}
+.ab-history-tools button,.ab-secondary-actions>button{min-height:40px;padding:9px 13px;border:1px solid #dce5d9;border-radius:12px;background:#fffefa;color:#285b46;font-size:12px;font-weight:800;box-shadow:0 3px 10px #173b2d0b}
+.ab-hero{position:relative;overflow:hidden;margin:12px 0 14px;padding:22px 18px 20px;border:1px solid #d7bd77;border-radius:23px;background:radial-gradient(circle at 8% 0%,#ffffff24,transparent 36%),linear-gradient(145deg,#07543f 0%,#087b5b 58%,#064432 100%);color:#fff;box-shadow:0 10px 24px #064b3822}
+.ab-hero:after{content:'✦';position:absolute;left:13px;top:-16px;font-size:100px;color:#fff;opacity:.055;pointer-events:none}
+.ab-hero>small{display:block;color:#e5f4e9;font-size:12px;font-weight:700}
+.ab-hero>strong{display:block;margin:7px 0 13px;color:#fff;font-size:25px;font-weight:900}
+.ab-progress{height:8px;margin:0 0 18px;border-radius:20px;background:#ffffff30;overflow:hidden}
+.ab-progress i{display:block;height:100%;border-radius:20px;background:linear-gradient(90deg,#f3d98c,#fff0bd);transition:width .25s ease}
+.ab-balance{display:flex;flex-direction:column;gap:3px;padding:13px 15px;border:1px solid #f5e6b455;border-radius:16px;background:#002f2440}
+.ab-balance span{color:#e6f4eb;font-size:12px}
+.ab-balance b{color:#ffedb5;font-size:clamp(25px,7vw,34px);line-height:1.4;font-weight:900;overflow-wrap:anywhere}
+#abTotal{display:block;margin-top:12px;color:#e1f1e7;font-size:11px}
+.ab-spend-card{padding:17px;border-color:#e4ddc9;background:#fffefa}
+.ab-spend-card h3{margin:0 0 14px;color:#174b38;font-size:17px}
+.ab-spend-card label{margin-top:11px;font-size:12px;color:#536d5e}
+.ab-spend-card input{background:#fff;border-color:#dfe5da}
+.ab-spend-card .primary{width:100%;margin-top:14px;background:linear-gradient(110deg,#087b5b,#0b986e)!important;box-shadow:0 4px 0 #07543f,0 8px 15px #07543f20!important}
+#abSpendList{margin-top:13px}
+#abSpendList:empty{display:none}
+#abSpendList .entry{padding:10px 2px;border-bottom:1px solid #edf0e9;font-size:12px}
+.ab-secondary-actions{display:flex;gap:9px;align-items:center;margin:12px 0 4px}
+.ab-secondary-actions>button:first-child{flex:1}
+.ab-secondary-actions .ab-cancel-button{margin:0;padding:9px 12px;border-color:#f0d7d2;background:#fff8f6;color:#9e5149}
+.ab-hint{margin:9px 3px 0;color:#849087;font-size:11px;text-align:center}
+#abundanceFinance{margin-top:13px}
+#abundanceFinance[hidden],#abundanceHistory[hidden]{display:none!important}
+.ab-finance{border:1px solid #e4ddc9;background:#fffefa}
+.ab-history{margin-top:10px}
+@media(max-width:380px){.ab-hero{padding:19px 15px}.ab-balance b{font-size:25px}.ab-secondary-actions{gap:6px}.ab-secondary-actions>button{padding:8px 9px;font-size:11px}}
