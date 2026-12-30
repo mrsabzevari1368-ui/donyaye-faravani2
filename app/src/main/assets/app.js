@@ -9,7 +9,7 @@ function readAuthToken(){
       const nativeToken=window.NativeAuth.getAuthToken();
       if(nativeToken)return nativeToken;
       if(fallbackToken&&window.NativeAuth.saveAuthToken(fallbackToken)){
-        localStorage.removeItem('df_token');
+        // Keep the recovery copy until the user explicitly logs out.
         return fallbackToken;
       }
       return fallbackToken;
