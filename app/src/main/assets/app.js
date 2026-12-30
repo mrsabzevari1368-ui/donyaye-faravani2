@@ -209,11 +209,28 @@ async function loadPublicConfig(){
   }
 }
 async function requestOtp(){try{const b={channel};if(channel==='email')b.email=$('authEmail').value.trim();else b.phone=$('authPhone').value.trim();const r=await api('/api/auth/request-otp',b);$('authMsg').textContent=r.message||'کد ارسال شد.';toast('کد تأیید ارسال شد.')}catch(e){$('authMsg').textContent=e.message;toast(e.message)}}
+function establishLogin(user){
+ token=user.token;
+ persistAuthToken(token);
+ currentUser={
+  id:user.id,display_name:user.display_name||user.name||'',
+  email:user.email||'',phone:user.phone||'',username:user.username||'',
+  role:user.role||'user'
+ };
+ role=currentUser.role;
+ guestMode=false;
+ localStorage.removeItem('df_guest');
+ localStorage.setItem('df_user',JSON.stringify(currentUser));
+ localStorage.setItem('df_role',role);
+ activateUserData();
+ applyRoleUI();
+ show('home');
+}
 async function verifyOtp(){
-  try{const b={channel,code:$('otpCode').value.trim(),name:$('authName').value.trim()};if(channel==='email')b.email=$('authEmail').value.trim();else b.phone=$('authPhone').value.trim();const r=await api('/api/auth/verify-otp',b);token=r.data.token;persistAuthToken(token);await refreshSession();$('authMsg').textContent='ورود موفق؛ خوش آمدید '+r.data.name;toast('ورود موفق');await loadState();}
+  try{const b={channel,code:$('otpCode').value.trim(),name:$('authName').value.trim()};if(channel==='email')b.email=$('authEmail').value.trim();else b.phone=$('authPhone').value.trim();const r=await api('/api/auth/verify-otp',b);establishLogin(r.data);$('authMsg').textContent='ورود موفق؛ خوش آمدید '+r.data.name;toast('ورود موفق');await loadState();}
   catch(e){$('authMsg').textContent=e.message;toast(e.message)}
 }
-function logout(){token='';role='user';clearAuthToken();localStorage.removeItem('df_role');currentUser=null;applyRoleUI();$('authMsg').textContent='از حساب خارج شدید.';toast('خروج انجام شد.')}async function adminLogin(){try{const r=await api('/api/auth/login',{email:$('adminEmail').value.trim(),password:$('adminPassword').value});if(r.data.role!=='admin')throw Error('این حساب دسترسی مدیر ندارد.');token=r.data.token;role='admin';persistAuthToken(token);localStorage.setItem('df_role','admin');await refreshSession();toast('ورود مدیر موفق بود.')}catch(e){toast(e.message)}}
+function logout(){token='';role='user';clearAuthToken();localStorage.removeItem('df_role');currentUser=null;applyRoleUI();$('authMsg').textContent='از حساب خارج شدید.';toast('خروج انجام شد.')}async function adminLogin(){try{const r=await api('/api/auth/login',{email:$('adminEmail').value.trim(),password:$('adminPassword').value});if(r.data.role!=='admin')throw Error('این حساب دسترسی مدیر ندارد.');establishLogin(r.data);toast('ورود مدیر موفق بود.')}catch(e){toast(e.message)}}
 function saveDailyAmount(){const amount=Number($('dailyAmountInput').value);if(!Number.isFinite(amount)||amount<0||!Number.isSafeInteger(amount))return toast('مبلغ روزانه باید عدد صحیح و صفر یا بیشتر باشد.');data.dailyAmount=amount;store.set('dailyAmount',amount);save();updateHome();toast('مبلغ روزانه ذخیره شد.');}
 async function saveSetting(){try{const key=$('settingKey').value.trim(),value=JSON.parse($('settingValue').value);const r=await api('/api/admin/settings/'+encodeURIComponent(key),{value},'PUT');toast('تنظیمات ذخیره شد.');$('adminOutput').textContent=JSON.stringify(r.data,null,2)}catch(e){toast(e.message)}}async function loadUsers(){try{const r=await api('/api/admin/users',null,'GET');$('adminOutput').innerHTML=r.data.map(u=>`<div class="entry">${esc(u.display_name)} — ${esc(u.email||u.phone||'')} — ${esc(u.role)} ${u.disabled?'(غیرفعال)':''}</div>`).join('')}catch(e){toast(e.message)}}
 async function sendChat(){const m=$('chatInput').value.trim();if(!m)return;$('chatInput').value='';$('chatLog').innerHTML+=`<div class="bubble me">${esc(m)}</div>`;try{const r=await api('/api/ai/chat',{message:m});$('chatLog').innerHTML+=`<div class="bubble">${esc(r.data.answer)}</div>`}catch(e){$('chatLog').innerHTML+=`<div class="bubble">${esc(e.message)}</div>`}}
@@ -1152,9 +1169,7 @@ async function passwordLogin() {
       username: $('loginUsername').value.trim(),
       password: $('loginPassword').value
     });
-    token = result.data.token;
-    persistAuthToken(token);
-    await refreshSession();
+    establishLogin(result.data);
     await loadState();
     $('authMsg').textContent = 'ورود موفق؛ سوابق حساب بارگذاری شد.';
     toast('خوش آمدید.');
@@ -2666,10 +2681,27 @@ async function spendAbundance(){
  if(!/^[0-9]+$/.test(raw)||BigInt(raw)<=0n||BigInt(raw)>BigInt(Number.MAX_SAFE_INTEGER))return toast('مبلغ هزینه باید عدد صحیح مثبت به تومان باشد.');
  const description=$('abSpendNote').value.trim()||'هزینه روزانه';
  try{
-  await api('/api/abundance/spend',{amount:raw,description});
+  const r=await api('/api/abundance/spend',{amount:raw,description});
+  const result=r.data||{};
+  if(result.spent==null||result.dailyBudget==null||!result.ledger){
+    await loadAbundanceStatus();
+    $('abSpendAmount').value='';
+    $('abSpendNote').value='';
+    toast('هزینه در سرور ثبت شد.');
+    return;
+  }
+  g.spent=String(result.spent);
+  g.dailyAmount=String(result.dailyBudget);
+  const day=(g.days||[]).find(x=>Number(x.day_number)===Number(result.currentDay));
+  if(day)day.spent_amount=String(result.spent);
+  if(!Array.isArray(g.ledger))g.ledger=[];
+  g.ledger.unshift({...result.ledger,day_number:result.currentDay,local_date:g.lastDay});
+  g.ledger=g.ledger.slice(0,200);
+  data.abundanceGame=g;
+  store.set('abundanceGame',g);
+  renderAbundance();
   $('abSpendAmount').value='';
   $('abSpendNote').value='';
-  await loadAbundanceStatus();
   toast('هزینه در سرور ثبت شد.');
  }catch(e){toast(e.message||'ثبت هزینه انجام نشد.');}
 }

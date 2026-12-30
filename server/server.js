@@ -1759,16 +1759,22 @@ app.post('/api/abundance/spend', requireAuth, async (req,res) => {
       await client.query('ROLLBACK');
       return res.status(400).json({error:'هزینه از موجودی باقی‌مانده بیشتر است.'});
     }
-    await client.query(
-      'UPDATE abundance_game_days SET spent_amount=spent_amount+$2 WHERE id=$1',
+    const updatedDay = await client.query(
+      'UPDATE abundance_game_days SET spent_amount=spent_amount+$2 WHERE id=$1 RETURNING spent_amount::text',
       [day.id,amount]
     );
-    await client.query(
-      "INSERT INTO abundance_game_ledger(user_id,session_id,day_id,entry_type,amount,idempotency_key,description) VALUES($1,$2,$3,'spend',$4,$5,$6)",
+    const ledgerEntry = await client.query(
+      "INSERT INTO abundance_game_ledger(user_id,session_id,day_id,entry_type,amount,idempotency_key,description) VALUES($1,$2,$3,'spend',$4,$5,$6) RETURNING entry_type,amount::text,description,created_at",
       [req.user.id,game.id,day.id,amount,'spend:' + crypto.randomUUID(),description]
     );
+    const spent = String(updatedDay.rows[0].spent_amount);
+    const dailyBudget = String(day.allocated_amount);
+    const remainingAfterSpend = (BigInt(dailyBudget)-BigInt(spent)).toString();
     await client.query('COMMIT');
-    res.json({ok:true,message:'هزینه ثبت شد.'});
+    res.json({ok:true,data:{
+      currentDay:Number(game.current_day),spent,dailyBudget,remaining:remainingAfterSpend,
+      ledger:ledgerEntry.rows[0]
+    },message:'هزینه ثبت شد.'});
   } catch(e) {
     await client.query('ROLLBACK');
     console.error('Abundance spend:',e);
