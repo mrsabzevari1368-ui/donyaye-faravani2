@@ -312,8 +312,11 @@ function botTurn(){let x=g();if(x.over)return;let d=2+Math.floor(Math.random()*1
 function buildHouse(){let x=g(),i=x.pos;if(x.owned[i]!=='me'||x.cash<100)return toast('برای ساخت خانه باید مالک ملک باشید و ۱۰۰ واحد داشته باشید.');x.houses[i]=(x.houses[i]||0)+1;if(x.houses[i]>4)x.houses[i]=4;x.cash-=100;x.message='خانه برای '+names[i]+' ساخته شد؛ اجاره افزایش یافت.';playGameSound('build');renderGame()}
 function mortgage(){let x=g(),i=x.pos;if(x.owned[i]!=='me')return;delete x.owned[i];x.cash+=Math.floor(prices[i]*.5);x.message='ملک به رهن گذاشته شد.';playGameSound('mortgage');renderGame()}
 $('today').textContent=new Date().toLocaleDateString('fa-IR');updateHome();renderTransactions();renderProgress();renderNotes();renderRewards();renderGame();checkServer();
-refreshSession().then(isAuthenticated=>{
-  if(isAuthenticated)loadState();
+refreshSession().then(async isAuthenticated=>{
+  if(isAuthenticated){
+    await loadState();
+    loadAbundanceStatus().catch(error=>console.warn('Abundance startup refresh:',error));
+  }
 }).catch(error=>console.error('Startup session restore failed:',error));
 
 // --- v5.1 role separation and manager-published learning library ---
@@ -992,8 +995,8 @@ function renderAbundanceFinance(g){
  const fmt=v=>v.toLocaleString(
   localStorage.getItem('df_lang')==='en'?'en-US':'fa-IR'
  )+' تومان';
- const ledger=g.ledger||[];
- const days=g.days||[];
+ const ledger=Array.isArray(g.ledger)?g.ledger:[];
+ const days=Array.isArray(g.days)?g.days:[];
  const credits=ledger.filter(x=>x.entry_type==='daily_credit')
   .reduce((a,x)=>a+asBig(x.amount),0n);
  const expenses=ledger.filter(x=>x.entry_type==='spend')
@@ -1079,7 +1082,7 @@ function renderAbundance(){
  $('abTotal').textContent='هزینه امروز: '+moneyText(spent,'IRT')+
   ' · بودجه امروز: '+moneyText(budget,'IRT');
 
- $('abSpendList').innerHTML=(g.ledger||[])
+ $('abSpendList').innerHTML=(Array.isArray(g.ledger)?g.ledger:[])
   .filter(x=>x.entry_type==='spend'&&String(x.local_date).slice(0,10)===g.lastDay)
   .map(x=>'<div class="entry"><span>'+esc(x.description||'هزینه روزانه')+
    ' · روز '+fa(x.day_number)+'</span><b>'+moneyText(x.amount,'IRT')+'</b></div>')
@@ -1241,7 +1244,7 @@ function applyRoleUI(){
 
   const wallet=document.querySelector('#home .walletbox');
   const quote=document.querySelector('#home .quote');
-  if(wallet)wallet.hidden=isGuest;
+  if(wallet)wallet.hidden=true;
   if(quote)quote.hidden=isGuest;
 
   document.querySelectorAll('nav button').forEach(button=>{
@@ -1440,7 +1443,13 @@ function show(id){
   if(id==='rewards')renderRewards();
   if(id==='monopoly')renderGame();
   if(id==='settings')initGameSoundSettings();
-  if(id==='abundance')loadAbundanceStatus().catch(e=>toast(e.message||'دریافت وضعیت بازی ناموفق بود.'));
+  if(id==='abundance'){
+    renderAbundance();
+    loadAbundanceStatus().catch(e=>{
+      if(getAb())renderAbundance();
+      toast(e.message||'دریافت وضعیت بازی ناموفق بود.');
+    });
+  }
   if(id==='mind')renderGratitude21();
   if(id==='library'){
     if(token)loadPublishedContent();
@@ -2550,14 +2559,16 @@ async function loadAbundanceStatus(){
   toast('برای بازی فراوانی ابتدا وارد حساب کاربری شوید.');
   return;
  }
+ if(getAb())renderAbundance();
  const r=await api('/api/abundance/status',null,'GET');
  const g=r.data;
  if(!g){
   data.abundanceGame=null;
+  store.set('abundanceGame',null);
   renderAbundance();
   return;
  }
- const days=g.days||[];
+ const days=Array.isArray(g.days)?g.days:[];
  const current=days.find(x=>Number(x.day_number)===Number(g.currentDay));
  const today=current?String(current.local_date).slice(0,10):'';
  data.abundanceGame={
@@ -2567,8 +2578,9 @@ async function loadAbundanceStatus(){
   spent:String(g.spent||0),
   currency:'IRT',lastDay:today,
   days:days,
-  ledger:g.ledger||[]
+  ledger:Array.isArray(g.ledger)?g.ledger:[]
  };
+ store.set('abundanceGame',data.abundanceGame);
  renderAbundance();
 }
 
@@ -2604,8 +2616,10 @@ function renderAbundance(){
   return;
 }
 
- const spent=Number(g.spent||0);
- const budget=Number(g.dailyAmount||0);
+ const spentValue=Number(g.spent);
+ const budgetValue=Number(g.dailyAmount);
+ const spent=Number.isFinite(spentValue)?spentValue:0;
+ const budget=Number.isFinite(budgetValue)?budgetValue:0;
 
  $('abStatus').textContent='بازی فعال · تومان';
  $('abDay').textContent='روز '+fa(g.currentDay)+' از '+fa(g.duration);

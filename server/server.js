@@ -1685,7 +1685,9 @@ app.post('/api/abundance/cancel', requireAuth, async (req,res) => {
 });
 
 app.get('/api/abundance/history', requireAuth, async (req,res) => {
+  const client = await pool.connect();
   try {
+    await settleAbundanceSession(client,req.user.id);
     const statsResult = await pool.query(
       `SELECT COUNT(*) AS total,
         COUNT(*) FILTER (WHERE status='completed') AS completed,
@@ -1719,6 +1721,8 @@ app.get('/api/abundance/history', requireAuth, async (req,res) => {
   } catch(e) {
     console.error('Abundance history:',e);
     return res.status(500).json({error:'دریافت تاریخچه بازی‌ها انجام نشد.'});
+  } finally {
+    client.release();
   }
 });
 
