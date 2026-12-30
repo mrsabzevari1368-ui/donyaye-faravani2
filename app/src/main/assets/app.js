@@ -328,7 +328,11 @@ function buyProperty(i){let x=g(),p=prices[i];if(x.turn!=='me'||x.owned[i]||x.ca
 function botTurn(){let x=g();if(x.over)return;let d=2+Math.floor(Math.random()*11);movePlayer('bot',d);x.turn='me';x.round++;if(x.cash<0||x.bot<0){x.over=true;x.message+=' بازی تمام شد.'}renderGame()}
 function buildHouse(){let x=g(),i=x.pos;if(x.owned[i]!=='me'||x.cash<100)return toast('برای ساخت خانه باید مالک ملک باشید و ۱۰۰ واحد داشته باشید.');x.houses[i]=(x.houses[i]||0)+1;if(x.houses[i]>4)x.houses[i]=4;x.cash-=100;x.message='خانه برای '+names[i]+' ساخته شد؛ اجاره افزایش یافت.';playGameSound('build');renderGame()}
 function mortgage(){let x=g(),i=x.pos;if(x.owned[i]!=='me')return;delete x.owned[i];x.cash+=Math.floor(prices[i]*.5);x.message='ملک به رهن گذاشته شد.';playGameSound('mortgage');renderGame()}
-$('today').textContent=new Date().toLocaleDateString('fa-IR');updateHome();renderTransactions();renderProgress();renderNotes();renderRewards();renderGame();checkServer();
+checkServer();
+try{$('today').textContent=new Date().toLocaleDateString('fa-IR');}catch(e){console.error('Startup date:',e);}
+for(const [name,fn] of [['home',updateHome],['transactions',renderTransactions],['progress',renderProgress],['notes',renderNotes],['rewards',renderRewards],['game',renderGame]]){
+  try{fn();}catch(e){console.error('Startup '+name+':',e);const status=$('status');if(status)status.textContent='خطای راه‌اندازی '+name+': '+e.message;}
+}
 refreshSession().then(async isAuthenticated=>{
   if(isAuthenticated){
     await loadState();
