@@ -366,16 +366,26 @@ function applyRoleUI(){
   if(isAdmin) loadAdminContent();
 }
 async function refreshSession(){
+  // Keep the last authenticated local profile: the game must remain usable offline.
+  const readCachedUser=()=>{
+    try{return JSON.parse(localStorage.getItem('df_user')||'null');}
+    catch(_){return null;}
+  };
   if(!token){
+    currentUser=readCachedUser();
+    if(currentUser&&currentUser.id){
+      role=currentUser.role||localStorage.getItem('df_role')||'user';
+      guestMode=false;
+      applyRoleUI();
+      show('home');
+      if($('authMsg'))$('authMsg').textContent='حساب ذخیره‌شده روی این گوشی فعال است؛ برای همگام‌سازی کامل، اتصال اینترنت و ورود دوباره به سرور لازم است.';
+      return true;
+    }
     currentUser=null;
     role='user';
-    localStorage.removeItem('df_user');activateUserData();
     applyRoleUI();
     show(guestMode?'home':'account');
-    if($('authMsg')) $('authMsg').textContent =
-      'گزارش نشست: توکن بازیابی نشد. حافظه اندروید: ' +
-      (window.NativeAuth && window.NativeAuth.getAuthToken ? 'در دسترس' : 'در دسترس نیست') +
-      '؛ نسخه پشتیبان: ' + (localStorage.getItem('df_token') ? 'وجود دارد' : 'وجود ندارد');
+    if($('authMsg'))$('authMsg').textContent='نشست آنلاین ذخیره‌شده پیدا نشد. برای ورود به حساب، اینترنت را وصل کنید.';
     return false;
   }
   try{
@@ -383,37 +393,33 @@ async function refreshSession(){
     currentUser=r.data;
     role=r.data.role;
     guestMode=false;
-    localStorage.removeItem('df_guest');localStorage.setItem('df_user',JSON.stringify(currentUser));activateUserData();
+    localStorage.removeItem('df_guest');
+    localStorage.setItem('df_user',JSON.stringify(currentUser));
     localStorage.setItem('df_role',role);
-    localStorage.setItem('df_user',JSON.stringify(currentUser));activateUserData();
+    activateUserData();
     applyRoleUI();
     show('home');
     return true;
   }catch(e){
-    // Only an explicit authentication rejection means the session was revoked.
-    // Network failures and server errors must never erase a valid saved session.
     if(e.status===401){
-      token='';
-      currentUser=null;
-      role='user';
+      // Server rejected the token. Stop using it, but preserve the local profile/data
+      // so the user can still access the locally saved game and explicitly re-login.
       clearAuthToken();
-      localStorage.removeItem('df_role');
-      localStorage.removeItem('df_user');activateUserData();
+      currentUser=readCachedUser();
+      role=currentUser&&currentUser.role?currentUser.role:(localStorage.getItem('df_role')||'user');
+      guestMode=false;
       applyRoleUI();
-      show(guestMode?'home':'account');
-      if($('authMsg')) $('authMsg').textContent =
-        'گزارش نشست: توکن به سرور ارسال شد، اما سرور آن را رد کرد (401).';
-      return false;
+      show(currentUser&&currentUser.id?'home':(guestMode?'home':'account'));
+      if($('authMsg'))$('authMsg').textContent='نشست آنلاین توسط سرور تأیید نشد؛ اطلاعات محلی و بازی ذخیره‌شده حفظ شده‌اند. برای همگام‌سازی دوباره وارد شوید.';
+      return !!(currentUser&&currentUser.id);
     }
-    try{
-      currentUser=JSON.parse(localStorage.getItem('df_user')||'null');
-    }catch(_){currentUser=null;}
+    currentUser=readCachedUser();
     role=currentUser&&currentUser.role?currentUser.role:(localStorage.getItem('df_role')||'user');
-    guestMode=false;
+    guestMode=!!(currentUser&&currentUser.id)?false:guestMode;
     applyRoleUI();
-    show('home');
-    if($('authMsg'))$('authMsg').textContent='اتصال به سرور موقتاً برقرار نیست؛ ورود شما حفظ شده و پس از اتصال دوباره بررسی می‌شود.';
-    return false;
+    show(currentUser&&currentUser.id?'home':(guestMode?'home':'account'));
+    if($('authMsg'))$('authMsg').textContent='اتصال به سرور برقرار نیست؛ حساب و اطلاعات ذخیره‌شده روی گوشی حفظ شده‌اند و بازی فراوانی در حالت آفلاین قابل استفاده است.';
+    return !!(currentUser&&currentUser.id);
   }
 }
 async function verifyOtp(){
