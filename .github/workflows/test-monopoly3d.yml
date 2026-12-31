@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - 'app/src/main/assets/three/**'
+      - 'app/src/main/assets/app.js'
       - 'tests/monopoly3d-smoke.cjs'
       - '.github/workflows/test-monopoly3d.yml'
   workflow_dispatch:
