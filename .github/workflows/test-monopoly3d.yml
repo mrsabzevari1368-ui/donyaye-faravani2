@@ -1,0 +1,37 @@
+name: Monopoly 3D browser test
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'app/src/main/assets/three/**'
+      - 'tests/monopoly3d-smoke.cjs'
+      - '.github/workflows/test-monopoly3d.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser-smoke-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install browser test tools
+        run: |
+          npm init -y
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+      - name: Check JavaScript syntax
+        run: |
+          node --check app/src/main/assets/three/board3d.js
+          node --check app/src/main/assets/app.js
+      - name: Run 3D browser smoke test
+        run: node tests/monopoly3d-smoke.cjs
+      - name: Upload rendered board screenshot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: monopoly3d-browser-test
+          path: monopoly3d-smoke.png
+          if-no-files-found: ignore
