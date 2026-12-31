@@ -2789,7 +2789,8 @@ async function flushAbundancePending(){
  if(!token||!currentUser||!currentUser.id)return;
  const activeGame=getAb();
  if(!activeGame||activeGame.status!=='active'||!activeGame.id)return;
- const items=getAbundancePending().filter(item=>item.sessionId&&String(item.sessionId)===String(activeGame.id));
+ const allItems=getAbundancePending();
+ const items=allItems.filter(item=>item.sessionId&&String(item.sessionId)===String(activeGame.id));
  if(!items.length)return;
  const remaining=[...items];
  while(remaining.length){
@@ -2807,7 +2808,8 @@ async function flushAbundancePending(){
     g.ledger.unshift({...result.ledger,day_number:result.currentDay,local_date:item.localDate});
     g.ledger=g.ledger.slice(0,200);data.abundanceGame=g;store.set('abundanceGame',g);
    }
-   remaining.shift();setAbundancePending(remaining);
+   remaining.shift();
+   setAbundancePending(allItems.filter(x=>x.id!==item.id));
   }catch(e){
    console.warn('Offline abundance expense remains pending:',e.message);
    toast('هزینه‌های آفلاین هنوز در سرور ثبت نشده‌اند؛ اطلاعات محلی حفظ شده است.');
