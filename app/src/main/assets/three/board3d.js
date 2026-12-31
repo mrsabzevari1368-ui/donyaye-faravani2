@@ -7,6 +7,7 @@ let boardResizeObserver=null;
 let boardResizeHandler=null;
 let boardResizeFn=null;
 let cameraMode='overview',cameraZoom=1,activeToken='player';
+let diceRig=null,diceA=null,diceB=null,diceSpinUntil=0,diceSpinValues=[1,1];
 let lastPlayerPos=null,lastBotPos=null,cameraLook=null;
 let cameraFocus=null,cameraFocusActive=false;
 let lastGame=null,lastPositions=null,lastNames=null,lastPrices=null,lastColors=null;
@@ -474,6 +475,52 @@ function buildCity(){
   [[-3.55,0],[3.55,0],[0,-3.55],[0,3.55]].forEach(v=>addPillar(v[0],v[1]));
 }
 
+
+function makeDie(){
+ const group=new THREE.Group();
+ const ivory=mat(0xfff4d8,.32,.24);
+ const green=mat(0x07533c,.25,.32);
+ const cube=new THREE.Mesh(new THREE.BoxGeometry(.58,.58,.58),ivory);
+ cube.castShadow=true;cube.receiveShadow=true;group.add(cube);
+ const edge=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(.585,.585,.585)),new THREE.LineBasicMaterial({color:GOLD,transparent:true,opacity:.9}));
+ group.add(edge);
+ const pipGeo=new THREE.SphereGeometry(.052,12,10);
+ const faces=[
+  {axis:'y',sign:1,coords:[[0,0]]},
+  {axis:'y',sign:-1,coords:[[-.16,-.16],[0,-.16],[.16,-.16],[-.16,0],[0,0],[.16,0]]},
+  {axis:'z',sign:1,coords:[[-.16,-.16],[.16,.16]]},
+  {axis:'z',sign:-1,coords:[[-.16,-.16],[.16,-.16],[0,0],[-.16,.16],[.16,.16]]},
+  {axis:'x',sign:1,coords:[[-.16,-.16],[0,0],[.16,.16]]},
+  {axis:'x',sign:-1,coords:[[-.16,-.16],[.16,-.16],[-.16,.16],[.16,.16]]}
+ ];
+ faces.forEach(face=>face.coords.forEach(([u,v])=>{
+  const pip=new THREE.Mesh(pipGeo,green);
+  if(face.axis==='y')pip.position.set(u,.296*face.sign,v);
+  else if(face.axis==='z')pip.position.set(u,v,.296*face.sign);
+  else pip.position.set(.296*face.sign,v,u);
+  group.add(pip);
+ }));
+ return group;
+}
+function buildDice(){
+ diceRig=new THREE.Group();
+ diceA=makeDie();diceB=makeDie();
+ diceA.position.x=-.36;diceB.position.x=.36;
+ diceRig.add(diceA,diceB);
+ diceRig.position.set(0,.72,4.25);
+ diceRig.visible=false;
+ scene.add(diceRig);
+}
+window.rollMonopoly3DDice=function(first,second){
+ if(!diceRig||!diceA||!diceB)return false;
+ diceSpinValues=[Number(first)||1,Number(second)||1];
+ diceSpinUntil=performance.now()+1350;
+ diceRig.visible=true;
+ diceA.rotation.set(Math.random()*5,Math.random()*5,Math.random()*5);
+ diceB.rotation.set(Math.random()*5,Math.random()*5,Math.random()*5);
+ return true;
+};
+
 function buildBoard(){
  const floor=new THREE.Mesh(
   new THREE.PlaneGeometry(200,200),
@@ -495,6 +542,7 @@ function buildBoard(){
  inner.receiveShadow=true;
 
  buildCity();
+ buildDice();
   const plaque=addBox(scene,4.7,.12,2.1,0,.34,0,mat(0x123e30,.55,.3));
  plaque.receiveShadow=true;
 
@@ -798,6 +846,17 @@ cameraZoom=Math.max(.65,Math.min(2,cameraZoom+(e.deltaY<0?.12:-.12)));
  }
  if(bot&&bot.userData.targetPosition){
   bot.position.lerp(bot.userData.targetPosition,.22);
+ }
+ if(diceRig&&diceRig.visible){
+  const remaining=diceSpinUntil-now;
+  if(remaining<=0){
+   diceRig.visible=false;
+  }else{
+   const speed=remaining>260?.42:.16;
+   diceA.rotation.x+=speed;diceA.rotation.y+=speed*1.23;diceA.rotation.z+=speed*.78;
+   diceB.rotation.x-=speed*1.12;diceB.rotation.y+=speed*.91;diceB.rotation.z-=speed*.66;
+   diceRig.position.y=.72+Math.sin(now*.018)*.10;
+  }
  }
  let tx=0,tz=0,ty=.1,radius=22,height=22,zoom=cameraZoom;
 if(cameraMode==='smart'){
