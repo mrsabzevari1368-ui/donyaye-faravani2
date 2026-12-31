@@ -1598,6 +1598,7 @@ function rollDice() {
     try {
       const first = 1 + Math.floor(Math.random() * 6);
       const second = 1 + Math.floor(Math.random() * 6);
+      if (window.rollMonopoly3DDice) window.rollMonopoly3DDice(first, second);
 
       if (die) {
         die.classList.remove('rolling');
