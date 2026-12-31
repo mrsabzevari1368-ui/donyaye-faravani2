@@ -590,8 +590,16 @@ function init(){
  stage=document.querySelector('#monopoly .board-stage');
  if(!stage)stage=document.querySelector('.board-stage');
  if(!stage||!window.THREE)return false;
- // Do not create a WebGL renderer while the game page is hidden: WebView may report 0x0.
- if(stage.clientWidth<80||stage.clientHeight<120)return false;
+ // Give Android WebView a measurable stage before checking its dimensions.
+ stage.style.position='relative';
+ stage.style.height='490px';
+ stage.style.minHeight='340px';
+ stage.style.overflow='hidden';
+ const stageRect=stage.getBoundingClientRect();
+ const stageWidth=Math.max(stage.clientWidth,Math.round(stageRect.width));
+ const stageHeight=Math.max(stage.clientHeight,Math.round(stageRect.height));
+ // A hidden page can report zero size; the caller will retry after it becomes visible.
+ if(stageWidth<80||stageHeight<120)return false;
 
  if(boardResizeObserver){
   boardResizeObserver.disconnect();
@@ -601,10 +609,6 @@ function init(){
   window.removeEventListener('resize',boardResizeHandler);
   boardResizeHandler=null;
  }
-
- stage.style.position='relative';
- stage.style.height='490px';
- stage.style.overflow='hidden';
 
  const old=document.getElementById('board3dCanvas');
  if(old)old.remove();
@@ -853,12 +857,55 @@ window.zoomMonopolyCamera=function(delta){
 cameraMode='manual';
 cameraZoom=Math.max(.65,Math.min(2,cameraZoom+delta));
 };
+let pendingRender=null;
+let initRetryFrame=0;
+let initRetryCount=0;
+function retryVisibleInit(){
+ if(started||!pendingRender)return;
+ const run=()=>{
+  initRetryFrame=0;
+  if(started||!pendingRender)return;
+  const target=document.querySelector('#monopoly .board-stage');
+  if(target){
+   const rect=target.getBoundingClientRect();
+   if(rect.width>=80&&rect.height>=120){
+    stage=target;
+    if(init()){
+     const args=pendingRender;
+     pendingRender=null;
+     initRetryCount=0;
+     if(boardResizeFn)boardResizeFn();
+     refreshBoard(args.game,args.positions,args.names,args.prices,args.colors);
+     return;
+    }
+   }
+  }
+  initRetryCount++;
+  if(initRetryCount<90){
+   initRetryFrame=requestAnimationFrame(run);
+  }else{
+   initRetryCount=0;
+   setTimeout(()=>{if(pendingRender)retryVisibleInit();},700);
+  }
+ };
+ if(!initRetryFrame)initRetryFrame=requestAnimationFrame(run);
+}
 window.renderMonopoly3D=function(game,positions,names,prices,colors){
- // The page may have been rendered while hidden; retry initialization when visible.
- if(!started&&!init())return;
- if(!stage||stage.clientWidth<80||stage.clientHeight<120)return;
+ pendingRender={game,positions,names,prices,colors};
+ if(!started&&!init()){
+  retryVisibleInit();
+  return;
+ }
+ if(!stage)return;
+ const rect=stage.getBoundingClientRect();
+ if(Math.max(stage.clientWidth,rect.width)<80||Math.max(stage.clientHeight,rect.height)<120){
+  retryVisibleInit();
+  return;
+ }
  if(boardResizeFn)boardResizeFn();
  refreshBoard(game,positions,names,prices,colors);
+ pendingRender=null;
+ initRetryCount=0;
 };
 
 })();
