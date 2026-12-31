@@ -5,6 +5,7 @@ let scene,camera,renderer,stage,canvas,player,bot;
 let tiles=[],buildings=[],angle=.72,drag=null,started=false;
 let boardResizeObserver=null;
 let boardResizeHandler=null;
+let boardResizeFn=null;
 let cameraMode='overview',cameraZoom=1,activeToken='player';
 let lastPlayerPos=null,lastBotPos=null,cameraLook=null;
 let cameraFocus=null,cameraFocusActive=false;
@@ -586,8 +587,11 @@ if(!scene)return;
 }
 
 function init(){
- stage=document.querySelector('.board-stage');
+ stage=document.querySelector('#monopoly .board-stage');
+ if(!stage)stage=document.querySelector('.board-stage');
  if(!stage||!window.THREE)return false;
+ // Do not create a WebGL renderer while the game page is hidden: WebView may report 0x0.
+ if(stage.clientWidth<80||stage.clientHeight<120)return false;
 
  if(boardResizeObserver){
   boardResizeObserver.disconnect();
@@ -677,6 +681,7 @@ key.shadow.radius=4;
   camera.updateProjectionMatrix();
   renderer.setSize(w,h,false);
  };
+ boardResizeFn=resize;
  if(boardResizeObserver)boardResizeObserver.disconnect();
  if(boardResizeHandler){
   window.removeEventListener('resize',boardResizeHandler);
@@ -789,7 +794,7 @@ cameraZoom=Math.max(.65,Math.min(2,cameraZoom+(e.deltaY<0?.12:-.12)));
  if(bot&&bot.userData.targetPosition){
   bot.position.lerp(bot.userData.targetPosition,.22);
  }
- let tx=0,tz=0,ty=.1,radius=17,height=19,zoom=cameraZoom;
+ let tx=0,tz=0,ty=.1,radius=22,height=22,zoom=cameraZoom;
 if(cameraMode==='smart'){
 const focus=activeToken==='bot'?bot:player;
 if(focus){
@@ -849,7 +854,10 @@ cameraMode='manual';
 cameraZoom=Math.max(.65,Math.min(2,cameraZoom+delta));
 };
 window.renderMonopoly3D=function(game,positions,names,prices,colors){
+ // The page may have been rendered while hidden; retry initialization when visible.
  if(!started&&!init())return;
+ if(!stage||stage.clientWidth<80||stage.clientHeight<120)return;
+ if(boardResizeFn)boardResizeFn();
  refreshBoard(game,positions,names,prices,colors);
 };
 
