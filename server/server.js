@@ -1438,7 +1438,7 @@ app.get('/api/user/state', requireAuth, async (req, res) => {
     for (const credit of credits.rows) {
       const id = 'abundance-' + credit.id;
       if (existing.has(id)) continue;
-      transactions.push({id,type:'in',amount:String(credit.amount),note:'شارژ خودکار بازی فراوانی · روز ' + credit.day_number,date:credit.created_at,source:'abundance_game',dayNumber:Number(credit.day_number),localDate:String(credit.local_date).slice(0,10)});
+      transactions.push({id,type:'in',amount:Number(credit.amount),note:'شارژ خودکار بازی فراوانی · روز ' + credit.day_number,date:credit.created_at,source:'abundance_game',dayNumber:Number(credit.day_number),localDate:String(credit.local_date).slice(0,10)});
     }
     res.json({data:{state:{...state,transactions},updated_at:r.rowCount?r.rows[0].updated_at:null}});
   } catch (e) {
