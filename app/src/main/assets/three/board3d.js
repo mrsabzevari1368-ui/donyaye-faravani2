@@ -7,7 +7,7 @@ let boardResizeObserver=null;
 let boardResizeHandler=null;
 let boardResizeFn=null;
 let cameraMode='overview',cameraZoom=1,activeToken='player';
-let diceRig=null,diceA=null,diceB=null,diceSpinUntil=0,diceSpinValues=[1,1];
+let diceRig=null,diceA=null,diceB=null,diceSpinUntil=0,diceHideAt=0,diceSpinValues=[1,1],diceSettled=false;
 let lastPlayerPos=null,lastBotPos=null,cameraLook=null;
 let cameraFocus=null,cameraFocusActive=false;
 let lastGame=null,lastPositions=null,lastNames=null,lastPrices=null,lastColors=null;
@@ -507,17 +507,20 @@ function buildDice(){
  diceA=makeDie();diceB=makeDie();
  diceA.position.x=-.36;diceB.position.x=.36;
  diceRig.add(diceA,diceB);
- diceRig.position.set(0,.72,4.25);
+ diceRig.position.set(0,.72,3.55);
  diceRig.visible=false;
  scene.add(diceRig);
 }
 window.rollMonopoly3DDice=function(first,second){
  if(!diceRig||!diceA||!diceB)return false;
- diceSpinValues=[Number(first)||1,Number(second)||1];
- diceSpinUntil=performance.now()+1350;
+ diceSpinValues=[Math.max(1,Math.min(6,Number(first)||1)),Math.max(1,Math.min(6,Number(second)||1))];
+ const now=performance.now();
+ diceSpinUntil=now+1050;
+ diceHideAt=now+2550;
+ diceSettled=false;
  diceRig.visible=true;
- diceA.rotation.set(Math.random()*5,Math.random()*5,Math.random()*5);
- diceB.rotation.set(Math.random()*5,Math.random()*5,Math.random()*5);
+ diceA.rotation.set(Math.random()*8,Math.random()*8,Math.random()*8);
+ diceB.rotation.set(Math.random()*8,Math.random()*8,Math.random()*8);
  return true;
 };
 
@@ -849,14 +852,27 @@ cameraZoom=Math.max(.65,Math.min(2,cameraZoom+(e.deltaY<0?.12:-.12)));
  }
  if(diceRig&&diceRig.visible){
   const remaining=diceSpinUntil-now;
-  if(remaining<=0){
-   diceRig.visible=false;
-  }else{
+  if(remaining>0){
    const speed=remaining>260?.42:.16;
    diceA.rotation.x+=speed;diceA.rotation.y+=speed*1.23;diceA.rotation.z+=speed*.78;
    diceB.rotation.x-=speed*1.12;diceB.rotation.y+=speed*.91;diceB.rotation.z-=speed*.66;
    diceRig.position.y=.72+Math.sin(now*.018)*.10;
+  }else if(!diceSettled){
+   const faceRotation=value=>{
+    if(value===1)return [0,0,0];
+    if(value===2)return [-Math.PI/2,0,0];
+    if(value===3)return [0,0,Math.PI/2];
+    if(value===4)return [0,0,-Math.PI/2];
+    if(value===5)return [Math.PI/2,0,0];
+    return [Math.PI,0,0];
+   };
+   const a=faceRotation(diceSpinValues[0]),b=faceRotation(diceSpinValues[1]);
+   diceA.rotation.set(a[0],a[1],a[2]);
+   diceB.rotation.set(b[0],b[1],b[2]);
+   diceRig.position.y=.72;
+   diceSettled=true;
   }
+  if(now>=diceHideAt)diceRig.visible=false;
  }
  let tx=0,tz=0,ty=.1,radius=22,height=22,zoom=cameraZoom;
 if(cameraMode==='smart'){
