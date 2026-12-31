@@ -247,7 +247,72 @@ function logout(){token='';role='user';clearAuthToken();localStorage.removeItem(
 function saveDailyAmount(){const amount=Number($('dailyAmountInput').value);if(!Number.isFinite(amount)||amount<0||!Number.isSafeInteger(amount))return toast('مبلغ روزانه باید عدد صحیح و صفر یا بیشتر باشد.');data.dailyAmount=amount;store.set('dailyAmount',amount);save();updateHome();toast('مبلغ روزانه ذخیره شد.');}
 async function saveSetting(){try{const key=$('settingKey').value.trim(),value=JSON.parse($('settingValue').value);const r=await api('/api/admin/settings/'+encodeURIComponent(key),{value},'PUT');toast('تنظیمات ذخیره شد.');$('adminOutput').textContent=JSON.stringify(r.data,null,2)}catch(e){toast(e.message)}}async function loadUsers(){try{const r=await api('/api/admin/users',null,'GET');$('adminOutput').innerHTML=r.data.map(u=>`<div class="entry">${esc(u.display_name)} — ${esc(u.email||u.phone||'')} — ${esc(u.role)} ${u.disabled?'(غیرفعال)':''}</div>`).join('')}catch(e){toast(e.message)}}
 async function sendChat(){const m=$('chatInput').value.trim();if(!m)return;$('chatInput').value='';$('chatLog').innerHTML+=`<div class="bubble me">${esc(m)}</div>`;try{const r=await api('/api/ai/chat',{message:m});$('chatLog').innerHTML+=`<div class="bubble">${esc(r.data.answer)}</div>`}catch(e){$('chatLog').innerHTML+=`<div class="bubble">${esc(e.message)}</div>`}}
-async function syncState(){if(!token)return;try{const safeState={...data,transactions:(data.transactions||[]).map(({photo,...t})=>t)};await api('/api/user/state',{state:safeState},'PUT')}catch(e){console.log('sync',e.message)}}async function loadState(){if(!token)return;try{const r=await api('/api/user/state',null,'GET');if(r.data&&r.data.state){const localPhotos=Object.fromEntries((data.transactions||[]).filter(t=>t.photo).map(t=>[String(t.id),t.photo]));data={...data,...r.data.state};data.dailyAmount=Number(data.dailyAmount||0);data.transactions=(data.transactions||[]).map(t=>({...t,photo:localPhotos[String(t.id)]||t.photo||null}));cleanLegacyWalletTransactions();save();renderTransactions();updateHome();toast('اطلاعات از سرور همگام شد.')}}catch(e){console.log(e.message)}}
+function stateSyncMetaKey(kind){
+ const id=currentUser&&currentUser.id;
+ return id?'df_state_'+kind+'_'+String(id):'';
+}
+async function syncState(){
+ const dirtyKey=stateSyncMetaKey('dirty');
+ const baseKey=stateSyncMetaKey('base');
+ if(!dirtyKey)return;
+ // The local copy is already stored by save(); keep a durable pending marker offline.
+ localStorage.setItem(dirtyKey,'1');
+ if(!token)return;
+ try{
+  const safeState={...data,transactions:(data.transactions||[]).map(({photo,...t})=>t)};
+  const expectedUpdatedAt=localStorage.getItem(baseKey)||null;
+  const result=await api('/api/user/state',{state:safeState,expectedUpdatedAt},'PUT');
+  if(result.updated_at)localStorage.setItem(baseKey,result.updated_at);
+  localStorage.removeItem(dirtyKey);
+  localStorage.removeItem(stateSyncMetaKey('conflict'));
+ }catch(e){
+  if(e.status===409){
+   localStorage.setItem(stateSyncMetaKey('conflict'),'1');
+   console.warn('State sync conflict; local data preserved:',e.message);
+  }else console.log('sync pending:',e.message);
+ }
+}
+async function loadState(){
+ if(!token)return;
+ const dirtyKey=stateSyncMetaKey('dirty');
+ const baseKey=stateSyncMetaKey('base');
+ try{
+  let r=await api('/api/user/state',null,'GET');
+  if(localStorage.getItem(dirtyKey)==='1'){
+   // Push locally changed data only against the exact server revision last seen.
+   await syncState();
+   if(localStorage.getItem(dirtyKey)==='1'){
+    renderTransactions();updateHome();
+    toast(localStorage.getItem(stateSyncMetaKey('conflict'))==='1'
+      ?'تغییرات محلی حفظ شد؛ نسخه سرور نیز تغییر کرده و همگام‌سازی برای جلوگیری از حذف اطلاعات متوقف شد.'
+      :'تغییرات محلی برای همگام‌سازی نگه داشته شد.');
+    return;
+   }
+   r=await api('/api/user/state',null,'GET');
+  }
+  if(r.data&&r.data.state){
+   if(r.data.updated_at)localStorage.setItem(baseKey,r.data.updated_at);
+   const localPhotos=Object.fromEntries((data.transactions||[]).filter(t=>t.photo).map(t=>[String(t.id),t.photo]));
+   data={...data,...r.data.state};
+   data.dailyAmount=Number(data.dailyAmount||0);
+   data.transactions=(data.transactions||[]).map(t=>({...t,photo:localPhotos[String(t.id)]||t.photo||null}));
+   cleanLegacyWalletTransactions();
+   store.set('transactions',data.transactions);
+   store.set('days',data.days||{});
+   store.set('score',data.score||0);
+   store.set('period',data.period||100);
+   store.set('dailyAmount',data.dailyAmount||0);
+   store.set('notes',data.notes||[]);
+   store.set('dreams',data.dreams||[]);
+   store.set('gratitude',data.gratitude||[]);
+   store.set('gratitude21',data.gratitude21||[]);
+   store.set('game',data.game||null);
+   store.set('abundanceGame',data.abundanceGame||null);
+   renderTransactions();updateHome();
+   toast('اطلاعات حساب با سرور همگام شد.');
+  }
+ }catch(e){console.log('load state:',e.message)}
+}
 // Property-trading board game: original Persian property names and artwork, using familiar dice, rent, chance, jail and development mechanics.
 const names=['شروع','خیابان بهار','صندوق شانس','خیابان لاله','مالیات شهری','ایستگاه شمال','خیابان سرو','کارت رویداد','خیابان نسترن','خیابان ارغوان','بازداشتگاه','خیابان دریا','شرکت انرژی','خیابان ساحل','خیابان باران','ایستگاه شرق','خیابان سپیدار','صندوق شانس','خیابان یاس','خیابان آفتاب','پارک آزاد','خیابان نیلوفر','کارت رویداد','خیابان کوهستان','خیابان جنگل','ایستگاه جنوب','خیابان نارون','خیابان رز','شرکت آب','خیابان چشمه','برو به بازداشتگاه','خیابان الماس','خیابان کهکشان','صندوق شانس','خیابان ستاره','ایستگاه غرب','کارت رویداد','خیابان قصر','مالیات لوکس','خیابان فراوانی'];const prices={1:60,3:60,5:200,6:100,8:100,9:120,11:140,12:150,13:140,14:160,15:200,16:180,18:180,19:200,21:220,23:220,24:240,25:200,26:260,27:260,28:150,29:280,31:300,32:320,34:350,35:200,37:400};const colors={1:'#8b5a2b',3:'#8b5a2b',6:'#8ed4ef',8:'#8ed4ef',9:'#8ed4ef',11:'#d83b86',13:'#d83b86',14:'#d83b86',16:'#f28c28',18:'#f28c28',19:'#f28c28',21:'#d92929',23:'#d92929',24:'#d92929',26:'#f6d547',27:'#f6d547',29:'#f6d547',31:'#27864b',32:'#27864b',34:'#27864b',37:'#214caa'};
 
