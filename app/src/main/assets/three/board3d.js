@@ -614,7 +614,7 @@ function init(){
  scene=new THREE.Scene();
  scene.background=new THREE.Color(0x0b382b);
 
- camera=new THREE.PerspectiveCamera(34,1,.1,150);
+ camera=new THREE.PerspectiveCamera(48,1,.1,220);
 cameraLook=new THREE.Vector3(0,.1,0);
 cameraFocus=new THREE.Vector3(0,.25,0);
 camera.position.set(14,13,15);
@@ -789,15 +789,15 @@ cameraZoom=Math.max(.65,Math.min(2,cameraZoom+(e.deltaY<0?.12:-.12)));
  if(bot&&bot.userData.targetPosition){
   bot.position.lerp(bot.userData.targetPosition,.22);
  }
- let tx=0,tz=0,ty=.1,radius=19,height=13,zoom=cameraZoom;
+ let tx=0,tz=0,ty=.1,radius=17,height=19,zoom=cameraZoom;
 if(cameraMode==='smart'){
 const focus=activeToken==='bot'?bot:player;
 if(focus){
 tx=focus.position.x;
 tz=focus.position.z;
 ty=.38;
-radius=5.4;
-height=4.1;
+radius=7.2;
+height=6.4;
 }
 zoom=1;
 }else if(cameraMode==='manual'){
