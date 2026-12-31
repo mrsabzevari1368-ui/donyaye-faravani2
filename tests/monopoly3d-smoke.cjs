@@ -24,8 +24,12 @@ const root = path.resolve(__dirname, '..');
       window.renderMonopoly3D({pos:4,botPos:18,cash:1500,bot:1500,owned:{2:'me',7:'bot'},houses:{2:2}},positions,names,prices,colors);
       await new Promise(r=>setTimeout(r,1200));
       const dice3D=!!(window.rollMonopoly3DDice&&window.rollMonopoly3DDice(4,2));
-      await new Promise(r=>setTimeout(r,1300));
-      const diceState=window.__faravana3DStatus?.dice||null;
+      let diceState=null;
+      for(let attempt=0;attempt<22;attempt++){
+        diceState=window.__faravana3DStatus?.dice||null;
+        if(diceState?.settled)break;
+        await new Promise(r=>setTimeout(r,60));
+      }
       const canvas=document.querySelector('#board3dCanvas');
       const stage=document.querySelector('.board-stage');
       const gl=canvas&&(canvas.getContext('webgl2')||canvas.getContext('webgl'));
