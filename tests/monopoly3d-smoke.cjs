@@ -23,6 +23,7 @@ const root = path.resolve(__dirname, '..');
       const colors=Array.from({length:40},(_,i)=>['#d84b45','#4587d8','#55a86a','#d6a644'][i%4]);
       window.renderMonopoly3D({pos:4,botPos:18,cash:1500,bot:1500,owned:{2:'me',7:'bot'},houses:{2:2}},positions,names,prices,colors);
       await new Promise(r=>setTimeout(r,1200));
+      const dice3D=!!(window.rollMonopoly3DDice&&window.rollMonopoly3DDice(4,2));
       const canvas=document.querySelector('#board3dCanvas');
       const stage=document.querySelector('.board-stage');
       const gl=canvas&&(canvas.getContext('webgl2')||canvas.getContext('webgl'));
@@ -32,7 +33,7 @@ const root = path.resolve(__dirname, '..');
       window.setMonopolyCameraMode('overview');
       window.zoomMonopolyCamera(.1);
       await new Promise(r=>setTimeout(r,350));
-      return {canvas:!!canvas,width:canvas?.width,height:canvas?.height,stageWidth:stage?.clientWidth,stageHeight:stage?.clientHeight,active:stage?.classList.contains('monopoly-3d-active'),webgl:!!gl,canvasReady};
+      return {canvas:!!canvas,width:canvas?.width,height:canvas?.height,stageWidth:stage?.clientWidth,stageHeight:stage?.clientHeight,active:stage?.classList.contains('monopoly-3d-active'),webgl:!!gl,canvasReady,dice3D};
     });
     await page.screenshot({path:path.join(root,'monopoly3d-smoke.png'),fullPage:true});
     const canvasShot=await page.locator('#board3dCanvas').screenshot();
@@ -40,7 +41,7 @@ const root = path.resolve(__dirname, '..');
     const samples=[];
     for(let y of [0.2,0.4,0.6,0.8])for(let x of [0.2,0.4,0.6,0.8]){const i=(Math.floor(png.height*y)*png.width+Math.floor(png.width*x))*4;samples.push(`${png.data[i]},${png.data[i+1]},${png.data[i+2]}`);}
     result.distinctPixelSamples=new Set(samples).size;
-    if(!result.canvas||!result.canvasReady||!result.active||!result.webgl||result.distinctPixelSamples<2)throw new Error('3D smoke test failed: '+JSON.stringify(result));
+    if(!result.canvas||!result.canvasReady||!result.active||!result.webgl||!result.dice3D||result.distinctPixelSamples<2)throw new Error('3D smoke test failed: '+JSON.stringify(result));
     if(errors.length)throw new Error('Browser errors: '+errors.join(' | '));
     console.log('MONOPOLY_3D_SMOKE_PASS '+JSON.stringify(result));
   } finally { await browser.close(); }
