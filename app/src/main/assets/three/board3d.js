@@ -873,6 +873,7 @@ cameraZoom=Math.max(.65,Math.min(2,cameraZoom+(e.deltaY<0?.12:-.12)));
    diceSettled=true;
   }
   if(now>=diceHideAt)diceRig.visible=false;
+  if(window.__faravana3DStatus)window.__faravana3DStatus.dice={visible:diceRig.visible,settled:diceSettled,values:diceSpinValues.slice()};
  }
  let tx=0,tz=0,ty=.1,radius=22,height=22,zoom=cameraZoom;
 if(cameraMode==='smart'){
