@@ -2784,7 +2784,7 @@ async function flushAbundancePending(){
  while(remaining.length){
   const item=remaining[0];
   try{
-   const r=await api('/api/abundance/spend',{amount:item.amount,description:item.description});
+   const r=await api('/api/abundance/spend',{amount:item.amount,description:item.description,localDate:item.localDate,idempotencyKey:item.id});
    const result=r.data||{};
    if(result.spent==null||result.dailyBudget==null)break;
    const g=getAb();
