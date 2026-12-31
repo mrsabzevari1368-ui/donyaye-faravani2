@@ -19,7 +19,8 @@ const root = path.resolve(__dirname, '..');
     await page.goto('file://' + path.join(root, 'app/src/main/assets/index.html'), { waitUntil: 'load' });
     await page.waitForTimeout(500);
     const opened = await page.evaluate(() => {
-      if (typeof window.show !== 'function') throw new Error('صفحه واقعی برنامه بارگذاری نشد؛ تابع show در دسترس نیست.');
+      if (typeof window.enterGuestMode !== 'function' || typeof window.show !== 'function') throw new Error('توابع ورود مهمان یا نمایش صفحه بارگذاری نشدند.');
+      window.enterGuestMode();
       window.show('monopoly');
       return {
         pageActive: document.querySelector('#monopoly')?.classList.contains('active'),
