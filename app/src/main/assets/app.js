@@ -2836,7 +2836,7 @@ async function spendAbundance(){
   $('abSpendNote').value='';
   toast('هزینه در سرور ثبت شد.');
  }catch(e){
-  if(!token||!currentUser||!currentUser.id){
+  if(!e.status&&currentUser&&currentUser.id){
    const pending=getAbundancePending();
    const item={id:'local-'+Date.now()+'-'+Math.random().toString(36).slice(2,8),amount:raw,description,localDate:g.lastDay||dayKey(),createdAt:new Date().toISOString()};
    pending.push(item);setAbundancePending(pending);
