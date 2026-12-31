@@ -5,7 +5,7 @@ let scene,camera,renderer,stage,canvas,player,bot;
 let tiles=[],buildings=[],angle=.72,drag=null,started=false;
 let boardResizeObserver=null;
 let boardResizeHandler=null;
-let cameraMode='smart',cameraZoom=1,activeToken='player';
+let cameraMode='overview',cameraZoom=1,activeToken='player';
 let lastPlayerPos=null,lastBotPos=null,cameraLook=null;
 let cameraFocus=null,cameraFocusActive=false;
 let lastGame=null,lastPositions=null,lastNames=null,lastPrices=null,lastColors=null;
