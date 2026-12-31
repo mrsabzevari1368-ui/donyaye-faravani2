@@ -1,3 +1,4 @@
+let monopolyWorldReady=false;
 window.addEventListener('error',function(e){
   const msg='خطای JavaScript: '+(e.message||'نامشخص')+' | خط '+(e.lineno||'?');
   console.error(msg);
@@ -1874,7 +1875,7 @@ function renderAnnualReport(){
     ${x.over?'<b class="annual-finish">بازی به پایان رسیده است.</b>':''}`;
 }
 
-let monopolyWorldReady=false;
+
 function setupMonopolyWorldUI(){
  if(monopolyWorldReady)return;
  const section=$('monopoly');if(!section)return;
