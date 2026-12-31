@@ -1448,26 +1448,43 @@ app.get('/api/user/state', requireAuth, async (req, res) => {
 });
 
 app.put('/api/user/state', requireAuth, async (req, res) => {
+  const client = await pool.connect();
   try {
     const raw = JSON.stringify(req.body.state || {});
-
     if (raw.length > 500000) {
       return res.status(413).json({ error: 'حجم اطلاعات بیش از حد مجاز است.' });
     }
 
-    const r = await pool.query(
+    const expected = req.body.expectedUpdatedAt || null;
+    await client.query('BEGIN');
+    const current = await client.query(
+      'SELECT updated_at FROM user_state WHERE user_id=$1 FOR UPDATE',
+      [req.user.id]
+    );
+    const actual = current.rowCount ? new Date(current.rows[0].updated_at).getTime() : null;
+    const wanted = expected ? new Date(expected).getTime() : null;
+    if ((actual === null) !== (wanted === null) ||
+        (actual !== null && (!Number.isFinite(wanted) || actual !== wanted))) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({
+        error: 'اطلاعات حساب در سرور از آخرین دریافت شما تغییر کرده است؛ داده محلی حفظ شد و برای جلوگیری از حذف اطلاعات، همگام‌سازی متوقف شد.',
+        conflict: true,
+        updated_at: current.rows[0].updated_at
+      });
+    }
+
+    const r = await client.query(
       'INSERT INTO user_state(user_id,state) VALUES($1,$2::jsonb) ON CONFLICT(user_id) DO UPDATE SET state=EXCLUDED.state,updated_at=NOW() RETURNING updated_at',
       [req.user.id, raw]
     );
-
-    res.json({
-      ok: true,
-      updated_at: r.rows[0].updated_at
-    });
-
+    await client.query('COMMIT');
+    res.json({ ok: true, updated_at: r.rows[0].updated_at });
   } catch (e) {
-    console.error(e);
+    try { await client.query('ROLLBACK'); } catch (_) {}
+    console.error('User state safe sync:', e);
     res.status(500).json({ error: 'ذخیره اطلاعات حساب انجام نشد.' });
+  } finally {
+    client.release();
   }
 });
 
