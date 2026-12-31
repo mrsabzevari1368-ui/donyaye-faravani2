@@ -1429,7 +1429,7 @@ app.get('/api/admin/users', requireAuth, requireAdmin, async (req, res) => {
 app.get('/api/user/state', requireAuth, async (req, res) => {
   const client = await pool.connect();
   try {
-    await settleAbundanceSession(client, req.user.id);
+    await settleAbundanceSession(client, req.user.id, true);
     const r = await client.query('SELECT state,updated_at FROM user_state WHERE user_id=$1', [req.user.id]);
     const credits = await client.query('SELECT id,amount::text,day_number,local_date,created_at FROM abundance_wallet_credits WHERE user_id=$1 ORDER BY id', [req.user.id]);
     const state = r.rowCount && r.rows[0].state ? r.rows[0].state : {};
@@ -1472,7 +1472,7 @@ app.put('/api/user/state', requireAuth, async (req, res) => {
 });
 
 
-async function settleAbundanceSession(client, userId) {
+async function settleAbundanceSession(client, userId, creditWallet = false) {
   await client.query('BEGIN');
   try {
     const sr = await client.query(
@@ -1537,10 +1537,12 @@ async function settleAbundanceSession(client, userId) {
         "INSERT INTO abundance_game_ledger(user_id,session_id,day_id,entry_type,amount,idempotency_key,description) VALUES($1,$2,$3,'daily_credit',$4,$5,$6) ON CONFLICT DO NOTHING",
         [userId, session.id, nr.rows[0].id, allocation, 'credit:' + nextDay, 'شارژ بودجه روز ' + nextDay]
       );
-      await client.query(
-        'INSERT INTO abundance_wallet_credits(user_id,session_id,day_id,day_number,amount,local_date) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(session_id,day_number) DO NOTHING',
-        [userId, session.id, nr.rows[0].id, nextDay, allocation, nextDate.rows[0].d]
-      );
+      if (creditWallet) {
+        await client.query(
+          'INSERT INTO abundance_wallet_credits(user_id,session_id,day_id,day_number,amount,local_date) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(session_id,day_number) DO NOTHING',
+          [userId, session.id, nr.rows[0].id, nextDay, allocation, nextDate.rows[0].d]
+        );
+      }
       await client.query(
         'UPDATE abundance_game_sessions SET current_day=$2,last_settled_local_date=$3,updated_at=NOW() WHERE id=$1',
         [session.id, nextDay, day.local_date]
@@ -1548,7 +1550,7 @@ async function settleAbundanceSession(client, userId) {
       session.current_day = nextDay;
     }
 
-    if (session.status === 'active') {
+    if (creditWallet && session.status === 'active') {
       const current = await client.query('SELECT id,day_number,allocated_amount,local_date FROM abundance_game_days WHERE session_id=$1 AND day_number=$2', [session.id,session.current_day]);
       if (current.rowCount) {
         await client.query('INSERT INTO abundance_wallet_credits(user_id,session_id,day_id,day_number,amount,local_date) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(session_id,day_number) DO NOTHING', [userId,session.id,current.rows[0].id,current.rows[0].day_number,current.rows[0].allocated_amount,current.rows[0].local_date]);
