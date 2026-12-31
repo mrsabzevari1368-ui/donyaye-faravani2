@@ -414,7 +414,7 @@ for(const [name,fn] of [['home',updateHome],['transactions',renderTransactions],
 refreshSession().then(async isAuthenticated=>{
   if(isAuthenticated){
     await loadState();
-    loadAbundanceStatus().catch(error=>console.warn('Abundance startup refresh:',error));
+    try{await loadAbundanceStatus();await flushAbundancePending();}catch(error){console.warn('Abundance startup refresh:',error);}
   }
 }).catch(error=>console.error('Startup session restore failed:',error));
 
@@ -457,7 +457,6 @@ async function refreshSession(){
     const r=await api('/api/auth/me',null,'GET');
     currentUser=r.data;
     role=r.data.role;
-    await flushAbundancePending();
     guestMode=false;
     localStorage.removeItem('df_guest');
     localStorage.setItem('df_user',JSON.stringify(currentUser));
@@ -2759,18 +2758,28 @@ function renderAbundance(){
   .join('')||'هنوز هزینه‌ای برای امروز ثبت نشده است.';
 }
 
+let abundanceStartInProgress=false;
 async function startAbundanceGame(){
+ if(abundanceStartInProgress)return;
  if(!token)return toast('برای شروع بازی ابتدا وارد حساب کاربری شوید.');
  const duration=Number($('abDays').value);
  const raw=String($('abAmount').value||'').trim();
  if(![30,60,90,100].includes(duration))return toast('مدت بازی معتبر نیست.');
  if(!/^[0-9]+$/.test(raw)||BigInt(raw)<=0n||BigInt(raw)*BigInt(duration)>BigInt(Number.MAX_SAFE_INTEGER))return toast('مبلغ پایه باید طوری باشد که بودجه روز آخر از محدوده مجاز بیشتر نشود.');
+ const button=document.querySelector('#abundanceSetup button.primary');
+ abundanceStartInProgress=true;if(button){button.disabled=true;button.textContent='در حال شروع بازی...';}
  try{
-  await api('/api/abundance/start',{duration,baseAmount:raw});
-  $('abAmount').value='';
   await loadAbundanceStatus();
+  if(getAb()&&getAb().status==='active'){
+   toast('یک بازی فعال وجود دارد؛ همان بازی نمایش داده شد.');return;
+  }
+  const created=await api('/api/abundance/start',{duration,baseAmount:raw});
+  if(!created||!created.data||!created.data.id)throw new Error('پاسخ سرور برای شروع بازی معتبر نیست.');
+  await loadAbundanceStatus();
+  $('abAmount').value='';
   toast('بازی فراوانی آغاز شد. بودجه هر روز خودکار افزایش می‌یابد.');
  }catch(e){toast(e.message||'شروع بازی انجام نشد.');}
+ finally{abundanceStartInProgress=false;if(button){button.disabled=false;button.textContent='شروع بازی فراوانی';}}
 }
 
 function abundancePendingKey(){return currentUser&&currentUser.id?'df_ab_pending_'+String(currentUser.id):'df_ab_pending_guest'}
@@ -2778,7 +2787,9 @@ function getAbundancePending(){try{return JSON.parse(localStorage.getItem(abunda
 function setAbundancePending(items){localStorage.setItem(abundancePendingKey(),JSON.stringify(items))}
 async function flushAbundancePending(){
  if(!token||!currentUser||!currentUser.id)return;
- const items=getAbundancePending();
+ const activeGame=getAb();
+ if(!activeGame||activeGame.status!=='active'||!activeGame.id)return;
+ const items=getAbundancePending().filter(item=>item.sessionId&&String(item.sessionId)===String(activeGame.id));
  if(!items.length)return;
  const remaining=[...items];
  while(remaining.length){
@@ -2838,7 +2849,7 @@ async function spendAbundance(){
  }catch(e){
   if(!e.status&&currentUser&&currentUser.id){
    const pending=getAbundancePending();
-   const item={id:'local-'+Date.now()+'-'+Math.random().toString(36).slice(2,8),amount:raw,description,localDate:g.lastDay||dayKey(),createdAt:new Date().toISOString()};
+   const item={id:'local-'+Date.now()+'-'+Math.random().toString(36).slice(2,8),sessionId:g.id||null,amount:raw,description,localDate:g.lastDay||dayKey(),createdAt:new Date().toISOString()};
    pending.push(item);setAbundancePending(pending);
    const total=BigInt(String(g.spent||'0'))+BigInt(raw);g.spent=String(total);
    const day=(g.days||[]).find(x=>Number(x.day_number)===Number(g.currentDay));if(day)day.spent_amount=String(total);
