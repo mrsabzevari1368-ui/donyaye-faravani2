@@ -367,7 +367,6 @@ await client.query(`
 
     await client.query('CREATE TABLE IF NOT EXISTS abundance_wallet_credits (id BIGSERIAL PRIMARY KEY,user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,session_id BIGINT NOT NULL REFERENCES abundance_game_sessions(id) ON DELETE CASCADE,day_id BIGINT NOT NULL REFERENCES abundance_game_days(id) ON DELETE CASCADE,day_number INTEGER NOT NULL CHECK (day_number BETWEEN 1 AND 100),amount NUMERIC(30,0) NOT NULL CHECK (amount > 0),local_date DATE NOT NULL,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),UNIQUE(session_id,day_number))');
     await client.query('CREATE INDEX IF NOT EXISTS abundance_wallet_credits_user_idx ON abundance_wallet_credits(user_id,created_at DESC)');
-    await client.query("INSERT INTO abundance_wallet_credits(user_id,session_id,day_id,day_number,amount,local_date) SELECT s.user_id,s.id,d.id,d.day_number,d.allocated_amount,d.local_date FROM abundance_game_sessions s JOIN abundance_game_days d ON d.session_id=s.id AND d.day_number=s.current_day WHERE s.status='active' ON CONFLICT(session_id,day_number) DO NOTHING");
     await client.query('COMMIT');
   } catch (error) {
     await client.query('ROLLBACK');
@@ -1549,6 +1548,12 @@ async function settleAbundanceSession(client, userId) {
       session.current_day = nextDay;
     }
 
+    if (session.status === 'active') {
+      const current = await client.query('SELECT id,day_number,allocated_amount,local_date FROM abundance_game_days WHERE session_id=$1 AND day_number=$2', [session.id,session.current_day]);
+      if (current.rowCount) {
+        await client.query('INSERT INTO abundance_wallet_credits(user_id,session_id,day_id,day_number,amount,local_date) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(session_id,day_number) DO NOTHING', [userId,session.id,current.rows[0].id,current.rows[0].day_number,current.rows[0].allocated_amount,current.rows[0].local_date]);
+      }
+    }
     await client.query('COMMIT');
     return session;
   } catch (e) {
