@@ -586,6 +586,20 @@ if(!scene)return;
  if(renderer)renderer.shadowMap.needsUpdate=true;
 }
 
+function report3DError(stageName,error){
+ const message=String(error&&error.stack||error&&error.message||error||'Unknown 3D error');
+ window.__faravana3DStatus={
+  state:'error',stage:stageName,error:message,
+  webgl:!!(canvas&&canvas.getContext),
+  width:stage?stage.clientWidth:0,height:stage?stage.clientHeight:0,
+  userAgent:navigator.userAgent
+ };
+ console.error('[Faravana 3D]',window.__faravana3DStatus);
+ if(!stage)return;
+ let panel=document.getElementById('faravana3d-error');
+ if(!panel){panel=document.createElement('div');panel.id='faravana3d-error';panel.style.cssText='position:absolute;z-index:20;inset:8px;overflow:auto;padding:14px;border:1px solid #d9b45f;border-radius:14px;background:rgba(5,25,19,.96);color:#fff;font:13px/1.7 Tahoma,Arial,sans-serif;text-align:right;direction:rtl;';stage.appendChild(panel);}
+ panel.innerHTML='<b style="color:#f2c96d">گزارش موتور سه‌بعدی فراوانا</b><div>مرحله: '+String(stageName).replace(/[&<>"]/g,'')+'</div><div>ابعاد صفحه: '+(stage.clientWidth||0)+' × '+(stage.clientHeight||0)+'</div><div>WebGL: '+(window.__faravana3DStatus.webgl?'در دسترس':'نامشخص/غیرفعال')+'</div><pre style="white-space:pre-wrap;direction:ltr;text-align:left;color:#ffd5b5">'+message.replace(/[&<>"]/g,'')+'</pre>';
+}
 function init(){
  stage=document.querySelector('#monopoly .board-stage');
  if(!stage)stage=document.querySelector('.board-stage');
@@ -752,22 +766,9 @@ cameraZoom=Math.max(.65,Math.min(2,cameraZoom+(e.deltaY<0?.12:-.12)));
  const recoverTo2D=(error)=>{
   if(renderFailed)return;
   renderFailed=true;
-  console.error('Monopoly 3D recovery:',error);
   if(animationFrameId)cancelAnimationFrame(animationFrameId);
   started=false;
-  if(boardResizeObserver){
-   boardResizeObserver.disconnect();
-   boardResizeObserver=null;
-  }
-  if(boardResizeHandler){
-   window.removeEventListener('resize',boardResizeHandler);
-   boardResizeHandler=null;
-  }
-  if(canvas)canvas.style.display='none';
-  stage.classList.remove('monopoly-3d-active');
-  if(oldBoard)oldBoard.style.display='';
-  try{if(renderer)renderer.dispose();}catch(disposeError){}
-  renderer=null;
+  report3DError('render',error);
  };
 
  canvas.addEventListener('webglcontextlost',e=>{
@@ -870,12 +871,17 @@ function retryVisibleInit(){
    const rect=target.getBoundingClientRect();
    if(rect.width>=80&&rect.height>=120){
     stage=target;
-    if(init()){
-     const args=pendingRender;
-     pendingRender=null;
-     initRetryCount=0;
-     if(boardResizeFn)boardResizeFn();
-     refreshBoard(args.game,args.positions,args.names,args.prices,args.colors);
+    try{
+     if(init()){
+      const args=pendingRender;
+      pendingRender=null;
+      initRetryCount=0;
+      if(boardResizeFn)boardResizeFn();
+      refreshBoard(args.game,args.positions,args.names,args.prices,args.colors);
+      return;
+     }
+    }catch(error){
+     report3DError('initialize scene',error);
      return;
     }
    }
@@ -892,20 +898,32 @@ function retryVisibleInit(){
 }
 window.renderMonopoly3D=function(game,positions,names,prices,colors){
  pendingRender={game,positions,names,prices,colors};
- if(!started&&!init()){
-  retryVisibleInit();
-  return;
+ try{
+  if(!started&&!init()){
+   if(!window.THREE)report3DError('three.js load','کتابخانه Three.js بارگذاری نشده است');
+   else retryVisibleInit();
+   return;
+  }
+  if(!stage)return;
+  const rect=stage.getBoundingClientRect();
+  if(Math.max(stage.clientWidth,rect.width)<80||Math.max(stage.clientHeight,rect.height)<120){
+   retryVisibleInit();
+   return;
+  }
+  if(boardResizeFn)boardResizeFn();
+  refreshBoard(game,positions,names,prices,colors);
+  pendingRender=null;
+  initRetryCount=0;
+  window.__faravana3DStatus={
+   state:'running',stage:'rendered',
+   width:stage.clientWidth,height:stage.clientHeight,
+   renderer:renderer&&renderer.info?renderer.info.render:null,
+   cameraMode:cameraMode,
+   webgl:!!(renderer&&renderer.getContext())
+  };
+ }catch(error){
+  report3DError(started?'refresh board':'initialize scene',error);
  }
- if(!stage)return;
- const rect=stage.getBoundingClientRect();
- if(Math.max(stage.clientWidth,rect.width)<80||Math.max(stage.clientHeight,rect.height)<120){
-  retryVisibleInit();
-  return;
- }
- if(boardResizeFn)boardResizeFn();
- refreshBoard(game,positions,names,prices,colors);
- pendingRender=null;
- initRetryCount=0;
 };
 
 })();
