@@ -1110,6 +1110,9 @@ camera.lookAt(cameraLook);
    window.__faravana3DStatus.camera={
     distance:camera.position.distanceTo(cameraLook),
     elevationDegrees:Math.atan2(dy,Math.hypot(dx,dz))*180/Math.PI,
+    desiredDistance:Math.hypot(radius,height),radius,height,
+    mode:cameraMode,activeToken,
+    target:{x:tx,y:ty,z:tz},
     playerReady:!!player,botReady:!!bot,
     focusAvailable:!!(activeToken==='bot'?(bot||player):(player||bot)),
     targetSource:targetSource||'overview'
