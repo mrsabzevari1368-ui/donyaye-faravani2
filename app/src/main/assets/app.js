@@ -1943,7 +1943,7 @@ function renderGame(){
   names.forEach((n,i)=>{
     const [r,col]=p[i],idx=r*11+col;
     const owner=x.owned[i];
-    const cls=(x.pos===i?' me':'')+(x.botPos===i?' bot':'');
+    const cls=(x.pos===i?' me':'')+(x.mode!=='solo'&&x.botPos===i?' bot':'');
     const price=prices[i];
     const label=price?fa(Math.round(price/1000000))+'م':'';
     $('board').children[idx].outerHTML=
