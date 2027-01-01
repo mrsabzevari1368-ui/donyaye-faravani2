@@ -2,7 +2,7 @@ name: Monopoly 3D browser test
 # Release verification trigger for the current app version.
 on:
   push:
-    branches: [main, faravana-monopoly-city-board, fix/faravana-regression-2027-01-02, fix/faravana-day2-monopoly-turn-2027-01-02]
+    branches: [main, faravana-monopoly-city-board, fix/faravana-regression-2027-01-02, fix/faravana-day2-monopoly-turn-2027-01-02, fix/abundance-state-sync-before-settlement-2027-01-02]
     paths:
       - 'app/build.gradle'
       - 'app/src/main/assets/three/**'
