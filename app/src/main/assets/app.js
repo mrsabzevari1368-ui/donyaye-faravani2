@@ -1198,7 +1198,7 @@ function renderAbundance(){
  $('abStatus').textContent='بازی فعال · تومان';
  $('abDay').textContent='روز '+fa(g.currentDay)+' از '+fa(g.duration);
  $('abProgress').style.width=(g.currentDay/g.duration*100)+'%';
- $('abRemaining').textContent=moneyText(Math.max(0,budget-spent),'IRT');
+ $('abRemaining').textContent=moneyText(remainingValue>0n?remainingValue:0n,'IRT');
  $('abTotal').textContent='هزینه امروز: '+moneyText(spent,'IRT')+
   ' · بودجه امروز: '+moneyText(budget,'IRT');
 
@@ -2750,6 +2750,7 @@ async function loadAbundanceStatus(){
   baseAmount:String(g.baseAmount||0),
   dailyAmount:String(g.dailyBudget||0),
   spent:String(g.spent||0),
+  remaining:String(g.remaining||'0'),
   currency:'IRT',lastDay:today,
   days:days,
   ledger:Array.isArray(g.ledger)?g.ledger:[]
@@ -2794,6 +2795,7 @@ function renderAbundance(){
  const budgetValue=Number(g.dailyAmount);
  const spent=Number.isFinite(spentValue)?spentValue:0;
  const budget=Number.isFinite(budgetValue)?budgetValue:0;
+ const remainingValue=(()=>{try{return BigInt(String(g.remaining==null?Math.max(0,budget-spent):g.remaining));}catch(_){return 0n;}})();
 
  $('abStatus').textContent='بازی فعال · تومان';
  $('abDay').textContent='روز '+fa(g.currentDay)+' از '+fa(g.duration);
@@ -2829,7 +2831,8 @@ async function startAbundanceGame(){
   data.abundanceGame={
    id:started.id,status:'active',duration:Number(started.duration||duration),
    currentDay:Number(started.currentDay||1),baseAmount:String(started.baseAmount||raw),
-   dailyAmount:String(started.dailyBudget||raw),spent:'0',currency:'IRT',
+   dailyAmount:String(started.dailyBudget||raw),spent:'0',
+   remaining:String(started.remaining||started.dailyBudget||raw),currency:'IRT',
    lastDay:dayKey(),days:[],ledger:[]
   };
   store.set('abundanceGame',data.abundanceGame);
@@ -2895,6 +2898,11 @@ async function spendAbundance(){
  const raw=String($('abSpendAmount').value||'').trim();
  if(!/^[0-9]+$/.test(raw)||BigInt(raw)<=0n||BigInt(raw)>BigInt(Number.MAX_SAFE_INTEGER))return toast('مبلغ هزینه باید عدد صحیح مثبت به تومان باشد.');
  const description=$('abSpendNote').value.trim()||'هزینه روزانه';
+ const requested=BigInt(raw);
+ const budget=BigInt(String(g.dailyAmount||'0'));
+ const alreadySpent=BigInt(String(g.spent||'0'));
+ const localRemaining=budget>alreadySpent?budget-alreadySpent:0n;
+ if(requested>localRemaining)return toast('این هزینه از بودجهٔ باقی‌ماندهٔ امروز بیشتر است.');
  try{
   const r=await api('/api/abundance/spend',{amount:raw,description});
   const result=r.data||{};
@@ -2907,6 +2915,7 @@ async function spendAbundance(){
   }
   g.spent=String(result.spent);
   g.dailyAmount=String(result.dailyBudget);
+  g.remaining=String(result.remaining==null?(BigInt(result.dailyBudget)-BigInt(result.spent)):result.remaining);
   const day=(g.days||[]).find(x=>Number(x.day_number)===Number(result.currentDay));
   if(day)day.spent_amount=String(result.spent);
   if(!Array.isArray(g.ledger))g.ledger=[];
@@ -2924,6 +2933,7 @@ async function spendAbundance(){
    const item={id:'local-'+Date.now()+'-'+Math.random().toString(36).slice(2,8),sessionId:g.id||null,amount:raw,description,localDate:g.lastDay||dayKey(),createdAt:new Date().toISOString()};
    pending.push(item);setAbundancePending(pending);
    const total=BigInt(String(g.spent||'0'))+BigInt(raw);g.spent=String(total);
+   g.remaining=(BigInt(String(g.dailyAmount||'0'))>total?(BigInt(String(g.dailyAmount||'0'))-total):0n).toString();
    const day=(g.days||[]).find(x=>Number(x.day_number)===Number(g.currentDay));if(day)day.spent_amount=String(total);
    if(!Array.isArray(g.ledger))g.ledger=[];
    g.ledger.unshift({id:item.id,entry_type:'spend',amount:raw,description,local_date:item.localDate,day_number:g.currentDay,local_pending:true,created_at:item.createdAt});
