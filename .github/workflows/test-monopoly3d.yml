@@ -7,6 +7,9 @@ on:
       - 'app/build.gradle'
       - 'app/src/main/assets/three/**'
       - 'app/src/main/assets/app.js'
+      - 'app/src/main/assets/index.html'
+      - 'app/src/main/assets/style.css'
+      - 'server/server.js'
       - 'tests/monopoly3d-smoke.cjs'
       - '.github/workflows/test-monopoly3d.yml'
   workflow_dispatch:
