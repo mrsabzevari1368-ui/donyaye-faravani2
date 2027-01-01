@@ -2717,46 +2717,59 @@ window.faravanaTogglePassword = function(inputId, button) {
 };
 
 
+let abundanceStatusReady=false;
+let abundanceStatusLoading=false;
+function setAbundanceRecoveryUI(loading,message){
+ abundanceStatusLoading=!!loading;
+ const button=document.querySelector('#abundanceSetup button.primary');
+ if(button){button.disabled=!!loading||abundanceStartInProgress;button.textContent=loading?'در حال بازیابی سوابق...':'شروع بازی فراوانی';}
+ const status=$('abStatus');
+ if(status&&message)status.textContent=message;
+}
 async function loadAbundanceStatus(){
- if(!token){
-  if(getAb()&&getAb().status==='active'){
-   renderAbundance();
+ if(abundanceStatusLoading)return;
+ abundanceStatusReady=false;
+ setAbundanceRecoveryUI(true,'در حال بازیابی سوابق بازی از سرور؛ لطفاً منتظر بمانید...');
+ try{
+  if(!token){
+   if(getAb()&&getAb().status==='active')renderAbundance();
+   else{
+    $('abundanceSetup').hidden=false;
+    $('abundanceActive').hidden=true;
+    $('abundanceFinance').hidden=true;
+    $('abundanceResult').hidden=true;
+   }
+   abundanceStatusReady=true;
    return;
   }
-  $('abundanceSetup').hidden=false;
-  $('abundanceActive').hidden=true;
-  $('abundanceFinance').hidden=true;
-  $('abundanceResult').hidden=true;
-  return;
- }
- if(getAb())renderAbundance();
- const r=await api('/api/abundance/status',null,'GET');
- const g=r.data;
- if(!g){
-  if(getAb()&&getAb().status==='active'){
-   renderAbundance();
+  if(getAb())renderAbundance();
+  const r=await api('/api/abundance/status',null,'GET');
+  const g=r.data;
+  if(!g){
+   if(getAb()&&getAb().status==='active')renderAbundance();
+   else{data.abundanceGame=null;store.set('abundanceGame',null);renderAbundance();}
+   abundanceStatusReady=true;
    return;
   }
-  data.abundanceGame=null;
-  store.set('abundanceGame',null);
+  const days=Array.isArray(g.days)?g.days:[];
+  const current=days.find(x=>Number(x.day_number)===Number(g.currentDay));
+  const today=current?String(current.local_date).slice(0,10):'';
+  data.abundanceGame={
+   id:g.id,status:g.status,duration:g.duration,currentDay:g.currentDay,cancelledDay:Number(g.cancelledDay||0),
+   baseAmount:String(g.baseAmount||0),dailyAmount:String(g.dailyBudget||0),
+   spent:String(g.spent||0),remaining:String(g.remaining||'0'),
+   currency:'IRT',lastDay:today,days:days,ledger:Array.isArray(g.ledger)?g.ledger:[]
+  };
+  store.set('abundanceGame',data.abundanceGame);
+  abundanceStatusReady=true;
   renderAbundance();
-  return;
+ }catch(error){
+  setAbundanceRecoveryUI(false,'بازیابی سوابق از سرور ناموفق بود؛ برای جلوگیری از ایجاد سابقهٔ تکراری، فعلاً بازی جدید شروع نکنید. اتصال را بررسی و دوباره تلاش کنید.');
+  throw error;
+ }finally{
+  abundanceStatusLoading=false;
+  if(abundanceStatusReady)setAbundanceRecoveryUI(false);
  }
- const days=Array.isArray(g.days)?g.days:[];
- const current=days.find(x=>Number(x.day_number)===Number(g.currentDay));
- const today=current?String(current.local_date).slice(0,10):'';
- data.abundanceGame={
-  id:g.id,status:g.status,duration:g.duration,currentDay:g.currentDay,cancelledDay:Number(g.cancelledDay||0),
-  baseAmount:String(g.baseAmount||0),
-  dailyAmount:String(g.dailyBudget||0),
-  spent:String(g.spent||0),
-  remaining:String(g.remaining||'0'),
-  currency:'IRT',lastDay:today,
-  days:days,
-  ledger:Array.isArray(g.ledger)?g.ledger:[]
- };
- store.set('abundanceGame',data.abundanceGame);
- renderAbundance();
 }
 
 function renderAbundance(){
@@ -2819,7 +2832,8 @@ function renderAbundance(){
 // Abundance 1.1.5: guard local and server balances against overspending.
 let abundanceStartInProgress=false;
 async function startAbundanceGame(){
- if(abundanceStartInProgress)return;
+ if(abundanceStartInProgress||abundanceStatusLoading)return;
+ if(!abundanceStatusReady)return toast('ابتدا باید سوابق قبلی از سرور بازیابی شود؛ لطفاً کمی صبر کنید.');
  if(!token)return toast('برای شروع بازی ابتدا وارد حساب کاربری شوید.');
  const duration=Number($('abDays').value);
  const raw=String($('abAmount').value||'').trim();
