@@ -1,4 +1,5 @@
 let monopolyWorldReady=false;
+let monopolyBotTurnTimer=null,monopolyBotTurnRunning=false;
 // Initialize abundance loading guards before any startup or page callbacks can access them.
 var abundanceStatusReady=false, abundanceStatusLoading=false, abundanceStartInProgress=false;
 window.addEventListener('error',function(e){
@@ -2059,6 +2060,7 @@ function renderGame(){
   renderAnnualReport();
   saveGameOnly();
   if(window.renderMonopoly3D)window.renderMonopoly3D(x,p,names,prices,colors);
+  scheduleMonopolyBotTurn();
 }
 
 function checkGameBankruptcy(x){
@@ -2164,6 +2166,15 @@ function passProperty(){
   endUserTurn();
 }
 
+function scheduleMonopolyBotTurn(){
+  const x=g();
+  if(x.over||x.mode==='solo'||x.turn!=='bot'||monopolyBotTurnRunning||monopolyBotTurnTimer)return;
+  monopolyBotTurnTimer=setTimeout(()=>{
+    monopolyBotTurnTimer=null;
+    botTurn();
+  },900);
+}
+
 function endUserTurn(){
   const x=g();
   if(x.over)return;
@@ -2175,7 +2186,7 @@ function endUserTurn(){
   }
   x.turn='bot';
   renderGame();
-  setTimeout(botTurn,900);
+  scheduleMonopolyBotTurn();
 }
 
 function annualPassiveIncome(x){
@@ -2213,15 +2224,21 @@ function finishGameYear(x){
 
 function botTurn(){
   const x=g();
-  if(x.over||x.mode==='solo')return;
-  const dieA=1+Math.floor(Math.random()*6),dieB=1+Math.floor(Math.random()*6),d=dieA+dieB;
-  try{if(typeof window.rollMonopoly3DDice==='function')window.rollMonopoly3DDice(dieA,dieB);}catch(e){console.warn('Opponent dice animation:',e);}
-  movePlayer('bot',d);
-  x.turn='me';
-  x.round++;
-  if(x.round%10===0)finishGameYear(x);
-  checkGameBankruptcy(x);
-  renderGame();
+  if(x.over||x.mode==='solo'||x.turn!=='bot'||monopolyBotTurnRunning)return;
+  if(monopolyBotTurnTimer){clearTimeout(monopolyBotTurnTimer);monopolyBotTurnTimer=null;}
+  monopolyBotTurnRunning=true;
+  try{
+    const dieA=1+Math.floor(Math.random()*6),dieB=1+Math.floor(Math.random()*6),d=dieA+dieB;
+    try{if(typeof window.rollMonopoly3DDice==='function')window.rollMonopoly3DDice(dieA,dieB);}catch(e){console.warn('Opponent dice animation:',e);}
+    movePlayer('bot',d);
+    x.turn='me';
+    x.round++;
+    if(x.round%10===0)finishGameYear(x);
+    checkGameBankruptcy(x);
+    renderGame();
+  }finally{
+    monopolyBotTurnRunning=false;
+  }
 }
 
 function buildHouse(){
@@ -3022,7 +3039,10 @@ async function flushAbundancePending(){
   try{
    const r=await api('/api/abundance/spend',{amount:item.amount,description:item.description,localDate:item.localDate,idempotencyKey:item.id,sessionId:item.sessionId});
    const result=r.data||{};
-   if(result.spent==null||result.dailyBudget==null)break;
+   if(result.spent==null||result.dailyBudget==null){
+    // Do not settle the day while any queued expense is still unresolved.
+    return false;
+   }
    const g=getAb();
    if(g&&g.status==='active'){
     g.spent=String(result.spent);g.dailyAmount=String(result.dailyBudget);
@@ -3039,7 +3059,7 @@ async function flushAbundancePending(){
    toast('هزینه‌های آفلاین هنوز در سرور ثبت نشده‌اند؛ اطلاعات محلی حفظ شده است.');
    // Network/server failures must not be followed by status settlement, or the
    // still-queued expenses could be mistaken for an incomplete day.
-   return !(!e.status||Number(e.status)>=500);
+   return false;
   }
  }
  if(!remaining.length)toast('هزینه‌های آفلاین با موفقیت همگام شدند.');
