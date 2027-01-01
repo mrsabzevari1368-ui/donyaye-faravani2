@@ -1134,7 +1134,7 @@ function recheckServerOnReturn(){
   if(token){
     refreshSession().then(isAuthenticated=>{
       const game=getAb();
-      if(isAuthenticated&&game&&game.id&&game.status==='active'){
+      if(isAuthenticated&&game&&game.id&&game.status==='active'&&!abundanceStatusLoading){
         loadAbundanceStatus()
           .then(()=>flushAbundancePending())
           .catch(error=>console.warn('Abundance refresh after app resume:',error.message));
