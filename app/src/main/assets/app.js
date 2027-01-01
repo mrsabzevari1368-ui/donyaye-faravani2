@@ -123,7 +123,7 @@ function apiBase(){return 'https://donyae-faravani-api.onrender.com'}async funct
   return j;
 }
 function toast(t){const e=$('toast');e.textContent=t;e.style.display='block';setTimeout(()=>e.style.display='none',2600)}function show(id){document.querySelectorAll('.page').forEach(x=>x.classList.remove('active'));$(id).classList.add('active');window.scrollTo(0,0);if(id==='wallet')renderTransactions();if(id==='progress')renderProgress();if(id==='rewards')renderRewards();if(id==='monopoly')renderGame();}
-function save(){store.set('transactions',data.transactions);store.set('days',data.days);store.set('score',data.score);store.set('period',data.period);store.set('dailyAmount',data.dailyAmount);store.set('notes',data.notes);store.set('dreams',data.dreams);store.set('gratitude',data.gratitude);store.set('gratitude21',data.gratitude21||[]);store.set('gratitude21',data.gratitude21);store.set('game',data.game);updateHome();syncState()}
+function save(){store.set('transactions',data.transactions);store.set('days',data.days);store.set('score',data.score);store.set('period',data.period);store.set('dailyAmount',data.dailyAmount);store.set('notes',data.notes);store.set('dreams',data.dreams);store.set('gratitude',data.gratitude);store.set('gratitude21',data.gratitude21||[]);store.set('gratitude21',data.gratitude21);store.set('game',data.game);updateHome();scheduleStateSync()}
 function totalIn(){return data.transactions.filter(x=>x.type==='in').reduce((a,x)=>a+x.amount,0)}function balance(){return data.transactions.reduce((a,x)=>a+(x.type==='in'?x.amount:-x.amount),0)}
 function updateHome(){const completed=Object.keys(data.days).filter(k=>data.days[k]).length;const en=localStorage.getItem('df_lang')==='en';$('balance').textContent=fa(balance())+(en?' Toman':' تومان');$('dayLabel').textContent=en?`Day ${fa(Math.min(completed+1,data.period))} of ${fa(data.period)}`:'روز '+fa(Math.min(completed+1,data.period))+' از '+fa(data.period);$('today').textContent=new Date().toLocaleDateString(en?'en-IE':'fa-IR');const amountLabel=$('dailyAmountLabel');if(amountLabel)amountLabel.textContent=data.dailyAmount>0?(en?'Daily practice amount: ':'مبلغ تمرین روزانه: ')+fa(data.dailyAmount)+(en?' Toman':' تومان'):(en?'Daily amount not set':'مبلغ روزانه تنظیم نشده است');const amountInput=$('dailyAmountInput');if(amountInput&&document.activeElement!==amountInput)amountInput.value=data.dailyAmount||'';}
 async function addTransaction(){const amount=Number($('txAmount').value);if(!Number.isFinite(amount)||amount<=0)return toast('مبلغ معتبر وارد کنید.');let photo=pendingPurchasePhoto;if($('purchasePhoto')&&$('purchasePhoto').files[0]&&!photo){try{photo=await compressPurchasePhoto($('purchasePhoto').files[0]);}catch(e){return toast(e.message)}}data.transactions.unshift({id:Date.now(),type:$('txType').value,amount,note:$('txNote').value.trim(),date:new Date().toISOString(),photo:photo||null});$('txAmount').value='';$('txNote').value='';if($('purchasePhoto'))$('purchasePhoto').value='';pendingPurchasePhoto=null;if($('purchasePhotoPreview')){$('purchasePhotoPreview').innerHTML='';$('purchasePhotoPreview').hidden=true;}save();renderTransactions();toast('خرید امروز ثبت شد.');}
@@ -254,44 +254,71 @@ function stateSyncMetaKey(kind){
  const id=currentUser&&currentUser.id;
  return id?'df_state_'+kind+'_'+String(id):'';
 }
+let stateSyncTimer=null,stateSyncInFlight=null,stateSyncRevision=0,stateSyncCompletedRevision=0;
+function scheduleStateSync(){
+ const dirtyKey=stateSyncMetaKey('dirty');
+ if(!dirtyKey)return;
+ localStorage.setItem(dirtyKey,'1');
+ stateSyncRevision++;
+ if(stateSyncTimer)clearTimeout(stateSyncTimer);
+ stateSyncTimer=setTimeout(()=>{stateSyncTimer=null;syncState();},650);
+}
 async function syncState(){
  const dirtyKey=stateSyncMetaKey('dirty');
  const baseKey=stateSyncMetaKey('base');
  if(!dirtyKey)return;
- // The local copy is already stored by save(); keep a durable pending marker offline.
  localStorage.setItem(dirtyKey,'1');
+ if(stateSyncTimer){clearTimeout(stateSyncTimer);stateSyncTimer=null;}
  if(!token)return;
- try{
-  const safeState={...data,transactions:(data.transactions||[]).map(({photo,...t})=>t)};
-  const expectedUpdatedAt=localStorage.getItem(baseKey)||null;
-  const result=await api('/api/user/state',{state:safeState,expectedUpdatedAt},'PUT');
-  if(result.updated_at)localStorage.setItem(baseKey,result.updated_at);
-  localStorage.removeItem(dirtyKey);
-  localStorage.removeItem(stateSyncMetaKey('conflict'));
- }catch(e){
-  if(e.status===409){
-   localStorage.setItem(stateSyncMetaKey('conflict'),'1');
-   console.warn('State sync conflict; local data preserved:',e.message);
-  }else console.log('sync pending:',e.message);
+ if(stateSyncInFlight){
+  await stateSyncInFlight;
+  if(stateSyncRevision>stateSyncCompletedRevision&&localStorage.getItem(dirtyKey)==='1')return syncState();
+  return;
  }
+ const revision=stateSyncRevision;
+ stateSyncInFlight=(async()=>{
+  try{
+   const safeState={...data,transactions:(data.transactions||[]).map(({photo,...t})=>t)};
+   const expectedUpdatedAt=localStorage.getItem(baseKey)||null;
+   const result=await api('/api/user/state',{state:safeState,expectedUpdatedAt},'PUT');
+   if(result.updated_at)localStorage.setItem(baseKey,result.updated_at);
+   if(stateSyncRevision===revision){
+    localStorage.removeItem(dirtyKey);
+    localStorage.removeItem(stateSyncMetaKey('conflict'));
+   }
+  }catch(e){
+   if(e.status===409){
+    localStorage.setItem(stateSyncMetaKey('conflict'),'1');
+    console.warn('State sync conflict; local data preserved:',e.message);
+   }else console.log('sync pending:',e.message);
+  }finally{
+   stateSyncCompletedRevision=revision;
+  }
+ })();
+ try{await stateSyncInFlight;}finally{stateSyncInFlight=null;}
+ if(stateSyncRevision>stateSyncCompletedRevision&&localStorage.getItem(dirtyKey)==='1')return syncState();
 }
 async function loadState(){
  if(!token)return;
  const dirtyKey=stateSyncMetaKey('dirty');
  const baseKey=stateSyncMetaKey('base');
  try{
-  let r=await api('/api/user/state',null,'GET');
+  const r=await api('/api/user/state',null,'GET');
   if(localStorage.getItem(dirtyKey)==='1'){
-   // Push locally changed data only against the exact server revision last seen.
-   await syncState();
-   if(localStorage.getItem(dirtyKey)==='1'){
-    renderTransactions();updateHome();
-    toast(localStorage.getItem(stateSyncMetaKey('conflict'))==='1'
-      ?'تغییرات محلی حفظ شد؛ نسخه سرور نیز تغییر کرده و همگام‌سازی برای جلوگیری از حذف اطلاعات متوقف شد.'
-      :'تغییرات محلی برای همگام‌سازی نگه داشته شد.');
-    return;
+   const remoteUpdatedAt=r.data&&r.data.updated_at||null;
+   const knownUpdatedAt=localStorage.getItem(baseKey)||null;
+   const remoteHasState=!!(r.data&&r.data.state&&Object.keys(r.data.state).length);
+   if((knownUpdatedAt&&remoteUpdatedAt&&knownUpdatedAt===remoteUpdatedAt)||(!knownUpdatedAt&&!remoteUpdatedAt&&!remoteHasState)){
+    await syncState();
+    if(localStorage.getItem(dirtyKey)!=='1')return;
+   }else{
+    localStorage.setItem(stateSyncMetaKey('conflict'),'1');
    }
-   r=await api('/api/user/state',null,'GET');
+   renderTransactions();updateHome();
+   toast(localStorage.getItem(stateSyncMetaKey('conflict'))==='1'
+    ?'اطلاعات محلی حفظ شد؛ نسخه سرور تغییر کرده و برای جلوگیری از حذف سوابق، همگام‌سازی متوقف شد.'
+    :'تغییرات محلی برای همگام‌سازی نگه داشته شد.');
+   return;
   }
   if(r.data&&r.data.state){
    if(r.data.updated_at)localStorage.setItem(baseKey,r.data.updated_at);
@@ -396,7 +423,7 @@ function playGameSound(type) {
 
 function freshGame(){return{cash:1500,bot:1500,pos:0,botPos:0,turn:'me',owned:{},houses:{},jailed:0,botJailed:0,round:0,over:false,message:'بازی آغاز شد؛ تاس بیندازید.'}}function newGame(){data.game=freshGame();save();renderGame();toast('بازی جدید شروع شد.')}function g(){if(!data.game)data.game=freshGame();return data.game}
 function boardPositions(){let a=[];for(let c=10;c>=0;c--)a.push([10,c]);for(let r=9;r>=0;r--)a.push([r,0]);for(let c=1;c<=10;c++)a.push([0,c]);for(let r=1;r<=9;r++)a.push([r,10]);return a}
-function renderGame(){let x=g(),p=boardPositions();$('board').style.gridTemplateColumns='repeat(11,minmax(0,1fr))';$('board').innerHTML=Array.from({length:121},()=>'<div></div>').join('');names.forEach((n,i)=>{const [r,c]=p[i],idx=r*11+c;let owner=x.owned[i],cls=(x.pos===i?' me':'')+(x.botPos===i?' bot':'');let price=prices[i];$('board').children[idx].outerHTML=`<div class="square${cls}" style="grid-row:${r+1};grid-column:${c+1}"><div class="color" style="background:${colors[i]||'#cbd5e1'}"></div><span>${esc(n)}</span><b>${owner==='me'?'👤':owner==='bot'?'🤖':price?fa(price):''}</b></div>`});$('playerCash').textContent=fa(x.cash);$('botCash').textContent=fa(x.bot);$('turnLabel').textContent=x.turn==='me'?'شما':'رقیب';$('gameMessage').textContent=x.message;$('rollBtn').disabled=x.over||x.turn!=='me';$('gameActions').innerHTML='';const tile=names[x.pos];if(x.owned[x.pos]==='me'&&prices[x.pos])$('gameActions').innerHTML='<button onclick="buildHouse()">ساخت خانه</button><button onclick="mortgage()">رهن ملک</button>';const list=Object.keys(x.owned).filter(k=>x.owned[k]==='me').map(k=>`<span class="entry">${esc(names[k])} — ${fa(prices[k])} تومان</span>`).join('');$('owned').innerHTML=list||'هنوز ملکی ندارید.';saveGameOnly();if(window.renderMonopoly3D)window.renderMonopoly3D(x,p,names,prices,colors)}
+function renderGame(){let x=g(),p=boardPositions();$('board').style.gridTemplateColumns='repeat(11,minmax(0,1fr))';$('board').innerHTML=Array.from({length:121},()=>'<div></div>').join('');names.forEach((n,i)=>{const [r,c]=p[i],idx=r*11+c;let owner=x.owned[i],cls=(x.pos===i?' me':'')+(x.botPos===i?' bot':'');let price=prices[i];$('board').children[idx].outerHTML=`<div class="square${cls}" style="grid-row:${r+1};grid-column:${c+1}"><div class="color" style="background:${colors[i]||'#cbd5e1'}"></div><span>${esc(n)}</span><b>${owner==='me'?'👤':owner==='bot'?'🤖':price?fa(price):''}</b></div>`});$('playerCash').textContent=fa(x.cash);$('botCash').textContent=fa(x.bot);$('turnLabel').textContent=x.turn==='me'?'شما':'رقیب';$('gameMessage').textContent=x.message;$('rollBtn').disabled=x.over||x.turn!=='me';$('gameActions').innerHTML='';const tile=names[x.pos];if(x.owned[x.pos]==='me'&&prices[x.pos])$('gameActions').innerHTML='<button onclick="buildHouse()">ساخت خانه</button><button onclick="mortgage()">رهن ملک</button>';const list=Object.keys(x.owned).filter(k=>x.owned[k]==='me').map(k=>`<span class="entry">${esc(names[k])} — ${fa(prices[k])} تومان</span>`).join('');$('owned').innerHTML=list||'هنوز ملکی ندارید.';if(x.pendingBuy!=null){const i=Number(x.pendingBuy);$('gameActions').innerHTML='<button onclick="buyProperty('+i+')">خرید ملک ('+fa(prices[i])+' تومان)</button><button onclick="passProperty()">رد خرید</button>';}const roll=$('rollBtn');if(roll){roll.disabled=!!x.over||x.turn!=='me'||!!x.isRolling;roll.onclick=rollDice;}saveGameOnly();if(window.renderMonopoly3D)window.renderMonopoly3D(x,p,names,prices,colors)}
 function showSelectedMonopolyProperty(index){
  const panel=$('mw-selected-property');
  if(!panel)return;
@@ -405,7 +432,28 @@ function showSelectedMonopolyProperty(index){
  panel.innerHTML='<b>'+esc(names[i]||'ملک')+'</b><span>قیمت: '+fa(prices[i]||0)+' تومان</span><span>مالک: '+(owner==='me'?'شما':owner==='bot'?'رقیب':'بدون مالک')+'</span><span>سطح ساخت: '+fa(x.houses[i]||0)+'</span>';
 }
 window.addEventListener('faravana-property-selected',event=>showSelectedMonopolyProperty(event.detail.index));
-function saveGameOnly(){store.set('game',data.game)}function rollDice(){let x=g();if(x.over||x.turn!=='me')return;const dieA=1+Math.floor(Math.random()*6),dieB=1+Math.floor(Math.random()*6),d=dieA+dieB;const cube=$('diceCube');if(cube){cube.textContent='⚄';cube.classList.remove('rolling');void cube.offsetWidth;cube.classList.add('rolling');}try{if(typeof window.rollMonopoly3DDice==='function')window.rollMonopoly3DDice(dieA,dieB);}catch(e){console.warn('Player dice animation:',e);}movePlayer('me',d);if(!x.over&&x.pendingBuy==null)endUserTurn();else renderGame()}
+function saveGameOnly(){store.set('game',data.game)}function rollDice(){
+ const x=g();
+ if(x.over||x.turn!=='me'||x.isRolling)return false;
+ x.isRolling=true;
+ const dieA=1+Math.floor(Math.random()*6),dieB=1+Math.floor(Math.random()*6),d=dieA+dieB;
+ x.lastRoll=[dieA,dieB];x.lastMove=d;
+ const cube=$('diceCube');
+ if(cube){cube.textContent='⚄';cube.classList.remove('rolling');void cube.offsetWidth;cube.classList.add('rolling');}
+ try{if(typeof window.rollMonopoly3DDice==='function')window.rollMonopoly3DDice(dieA,dieB);}catch(e){console.warn('Player dice animation:',e);}
+ try{
+  movePlayer('me',d);
+ }catch(error){
+  x.message='خطا در حرکت مهره: '+(error&&error.message||error);
+  console.error('Monopoly move failed:',error);
+ }finally{
+  x.isRolling=false;
+  renderGame();
+ }
+ if(!x.over&&x.pendingBuy==null)endUserTurn();
+ return true;
+}
+window.rollDice=rollDice;
 function endUserTurn(){let x=g();if(x.over)return; x.pendingBuy=null;x.turn='bot';renderGame();setTimeout(botTurn,900)}
 function movePlayer(who,d){let x=g(),pos=who==='me'?'pos':'botPos',cash=who==='me'?'cash':'bot',other=who==='me'?'bot':'me';let old=x[pos];x[pos]=(x[pos]+d)%40;if(x[pos]<old)x[cash]+=200;let i=x[pos],owner=x.owned[i],price=prices[i];x.message=(who==='me'?'شما':'رقیب')+' '+fa(d)+' خانه حرکت کرد و به «'+names[i]+'» رسید.';if(i===30){x[pos]=10;if(who==='me')x.jailed=1;else x.botJailed=1;x.message+=' انتقال به بازداشتگاه!';playGameSound('jail');return}if(i===4){x[cash]-=200;x.message+=' مالیات شهری: ۲۰۰';}else if(i===38){x[cash]-=100;x.message+=' مالیات لوکس: ۱۰۰';}else if(i===2||i===7||i===17||i===22||i===33||i===36){let cards=[['پاداش فرصت: ۱۰۰ دریافت کردید.',100],['هزینه تعمیرات: ۵۰ پرداخت کردید.',-50],['جایزه مسابقه: ۱۵۰ دریافت کردید.',150],['عوارض شهری: ۷۵ پرداخت کردید.',-75],['سود سرمایه‌گذاری: ۸۰ دریافت کردید.',80]];let card=cards[Math.floor(Math.random()*cards.length)];x[cash]+=card[1];x.message+=' '+card[0]}else if(price){if(!owner){if(who==='me'){x.pendingBuy=i;x.message+=` قیمت ملک ${fa(price)} است.`;$('gameActions').innerHTML=`<button onclick="buyProperty(${i})">خرید ملک (${fa(price)})</button><button onclick="passProperty()">رد خرید</button>`}else if(x.bot>=price){x.owned[i]='bot';x.bot-=price;x.message+=' رقیب ملک را خرید.'}}else if(owner!==who){let rent=Math.round(price*(x.houses[i]?0.25+0.15*x.houses[i]:0.12));x[cash]-=rent;x[owner==='me'?'cash':'bot']+=rent;x.message+=` اجاره ${fa(rent)} پرداخت شد.`}}if(x.message.includes('اجاره'))playGameSound('rent');
 else if(x.message.includes('مالیات')||x.message.includes('عوارض')||x.message.includes('تعمیرات'))playGameSound('tax');
