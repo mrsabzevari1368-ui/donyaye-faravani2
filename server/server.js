@@ -1828,6 +1828,30 @@ app.post('/api/abundance/spend', requireAuth, async (req,res) => {
         return res.json({ok:true,data:{currentDay:Number(p.day_number),spent:p.spent_amount,dailyBudget:p.allocated_amount,remaining:(BigInt(p.allocated_amount)-BigInt(p.spent_amount)).toString(),ledger:{entry_type:p.entry_type,amount:p.amount,description:p.description,created_at:p.created_at}},message:'هزینه قبلاً ثبت شده بود.'});
       }
     }
+    // A purchase description may be recorded only once per game day.
+    // Normalize Persian/Arabic letter variants and repeated whitespace so
+    // visually identical names cannot bypass the duplicate guard.
+    const normalizedDescription = description
+      .replace(/[\u064A]/g,'ی')
+      .replace(/[\u0643]/g,'ک')
+      .replace(/[\u200c\u200f\u202a-\u202e]/g,'')
+      .replace(/\s+/g,' ')
+      .trim()
+      .toLocaleLowerCase('fa');
+    const duplicate = await client.query(
+      `SELECT id FROM abundance_game_ledger
+       WHERE day_id=$1 AND entry_type='spend'
+         AND regexp_replace(
+           replace(replace(lower(btrim(description)),'ي','ی'),'ك','ک'),
+           '\\s+',' ','g'
+         )=$2
+       LIMIT 1`,
+      [day.id,normalizedDescription]
+    );
+    if (duplicate.rowCount) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({error:'هزینه‌ای با این نام امروز قبلاً ثبت شده است؛ هر نام فقط یک بار در روز قابل ثبت است.'});
+    }
     const remaining = BigInt(day.allocated_amount)-BigInt(day.spent_amount);
     if (BigInt(amount)>remaining) {
       await client.query('ROLLBACK');
