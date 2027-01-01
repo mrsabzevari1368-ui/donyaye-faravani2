@@ -1137,7 +1137,7 @@ function recheckServerOnReturn(){
   if(token){
     refreshSession().then(async isAuthenticated=>{
       const game=getAb();
-      if(isAuthenticated&&game&&game.id&&game.status==='active'&&!abundanceStatusLoading){
+      if(isAuthenticated&&!abundanceStatusLoading&&((game&&game.id&&game.status==='active')||getAbundancePending().length)){
         const pendingSynced=await flushAbundancePending();
         if(pendingSynced!==false)await loadAbundanceStatus();
       }
