@@ -1503,7 +1503,7 @@ app.put('/api/user/state', requireAuth, async (req, res) => {
 });
 
 
-async function settleAbundanceSession(client, userId, creditWallet = false) {
+async function settleAbundanceSession(client, userId, creditWallet = false, deferIncomplete = false) {
   await client.query('BEGIN');
   try {
     const sr = await client.query(
@@ -1535,6 +1535,9 @@ async function settleAbundanceSession(client, userId, creditWallet = false) {
       if (String(day.local_date).slice(0,10) >= today) break;
 
       if (BigInt(day.spent_amount) < BigInt(day.allocated_amount)) {
+        // Background settlement must leave an incomplete day open so queued offline
+        // purchases can sync before the next foreground status request decides failure.
+        if (deferIncomplete) break;
         await client.query(
           "UPDATE abundance_game_days SET status='failed',settled_at=NOW() WHERE id=$1",
           [day.id]
@@ -1606,7 +1609,7 @@ async function settleAllAbundanceGames() {
   const r = await pool.query("SELECT user_id FROM abundance_game_sessions WHERE status='active'");
   for (const row of r.rows) {
     const client = await pool.connect();
-    try { await settleAbundanceSession(client, row.user_id, true); }
+    try { await settleAbundanceSession(client, row.user_id, true, true); }
     catch (e) { console.error('Abundance settlement:', e.message); }
     finally { client.release(); }
   }
