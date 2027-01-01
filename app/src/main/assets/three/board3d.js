@@ -840,11 +840,10 @@ camera.lookAt(0,0,0);
  try{
   renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false});
  }catch(e){
-  console.warn('WebGL unavailable',e);
-  if(canvas)canvas.remove();
-  canvas=null;
+  console.error('[Faravana 3D] WebGL renderer creation failed',e);
   renderer=null;
   started=false;
+  report3DError('create WebGL renderer',e);
   return false;
  }
 
@@ -1144,8 +1143,11 @@ window.renderMonopoly3D=function(game,positions,names,prices,colors){
  pendingRender={game,positions,names,prices,colors};
  try{
   if(!started&&!init()){
-   if(!window.THREE)report3DError('three.js load','کتابخانه Three.js بارگذاری نشده است');
-   else retryVisibleInit();
+   if(!window.THREE){
+    report3DError('three.js load','کتابخانه Three.js بارگذاری نشده است');
+   }else if(!window.__faravana3DStatus||window.__faravana3DStatus.state!=='error'){
+    retryVisibleInit();
+   }
    return;
   }
   if(!stage)return;
