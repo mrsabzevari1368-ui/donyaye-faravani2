@@ -1647,6 +1647,18 @@ app.get('/api/abundance/status', requireAuth, async (req,res) => {
     );
     if (!sr.rowCount) return res.json({data:null});
     const game = sr.rows[0];
+    // Reconcile each day's displayed spend with the authoritative spend ledger.
+    // This repairs older sessions where ledger entries existed but spent_amount was stale.
+    await pool.query(
+      `UPDATE abundance_game_days d
+       SET spent_amount = COALESCE((
+         SELECT SUM(l.amount)
+         FROM abundance_game_ledger l
+         WHERE l.day_id=d.id AND l.entry_type='spend'
+       ),0)
+       WHERE d.session_id=$1`,
+      [game.id]
+    );
     const dr = await pool.query(
       'SELECT *,allocated_amount::text,spent_amount::text FROM abundance_game_days WHERE session_id=$1 ORDER BY day_number',
       [game.id]
@@ -1795,6 +1807,12 @@ app.post('/api/abundance/spend', requireAuth, async (req,res) => {
       return res.status(409).json({error:'بودجه روز جاری در دسترس نیست.'});
     }
     const day = dr.rows[0];
+    // Keep the balance calculation consistent with the saved spend entries.
+    const reconciled = await client.query(
+      "UPDATE abundance_game_days d SET spent_amount=COALESCE((SELECT SUM(l.amount) FROM abundance_game_ledger l WHERE l.day_id=d.id AND l.entry_type='spend'),0) WHERE d.id=$1 RETURNING spent_amount::text",
+      [day.id]
+    );
+    day.spent_amount = reconciled.rows[0].spent_amount;
     if (localDate && String(day.local_date).slice(0,10) !== localDate) {
       await client.query('ROLLBACK');
       return res.status(409).json({error:'تاریخ هزینه آفلاین با روز باز بازی یکسان نیست؛ هزینه محلی حفظ شده و خودکار به روز دیگری منتقل نمی‌شود.'});
