@@ -7,6 +7,7 @@ let boardResizeObserver=null;
 let boardResizeHandler=null;
 let boardResizeFn=null;
 let cameraMode='smart',cameraZoom=1,activeToken='player';
+let force2DFallback=false;
 let diceRig=null,diceA=null,diceB=null,diceSpinUntil=0,diceHideAt=0,diceSpinValues=[1,1],diceSettled=false;
 let lastPlayerPos=null,lastBotPos=null,cameraLook=null;
 let cameraFocus=null,cameraFocusActive=false;
@@ -880,7 +881,11 @@ camera.lookAt(0,0,0);
  }
  if(!renderer){
   started=false;
-  report3DError('create WebGL renderer (all mobile context profiles failed)',rendererError);
+  const fallbackBoard=document.getElementById('board');
+  if(fallbackBoard)fallbackBoard.style.display='grid';
+  force2DFallback=true;
+  window.__faravana3DStatus={state:'fallback-2d',stage:'webgl-context-creation',error:String(rendererError&&rendererError.message||rendererError||'WebGL unavailable')};
+  console.error('[Faravana 3D] WebGL unavailable; using interactive 2D board',rendererError);
   return false;
  }
 
@@ -1002,11 +1007,23 @@ cameraZoom=Math.max(.65,Math.min(2,cameraZoom+(e.deltaY<0?.12:-.12)));
  let renderFailed=false;
 
  const recoverTo2D=(error)=>{
-  if(renderFailed)return;
+  if(force2DFallback)return;
+  force2DFallback=true;
   renderFailed=true;
   if(animationFrameId)cancelAnimationFrame(animationFrameId);
   started=false;
-  report3DError('render',error);
+  if(stage)stage.classList.remove('monopoly-3d-active');
+  if(canvas){canvas.style.display='none';}
+  const fallbackBoard=document.getElementById('board');
+  if(fallbackBoard)fallbackBoard.style.display='grid';
+  window.__faravana3DStatus={
+   state:'fallback-2d',
+   stage:'webgl-unavailable',
+   error:String(error&&error.stack||error&&error.message||error||'Unknown 3D error'),
+   width:stage?stage.clientWidth:0,
+   height:stage?stage.clientHeight:0
+  };
+  console.error('[Faravana 3D] Switching to interactive 2D board:',window.__faravana3DStatus);
  };
 
  canvas.addEventListener('webglcontextlost',e=>{
@@ -1188,7 +1205,14 @@ function retryVisibleInit(){
       return;
      }
     }catch(error){
-     report3DError('initialize scene',error);
+     force2DFallback=true;
+     started=false;
+     if(stage)stage.classList.remove('monopoly-3d-active');
+     if(canvas)canvas.style.display='none';
+     const fallbackBoard=document.getElementById('board');
+     if(fallbackBoard)fallbackBoard.style.display='grid';
+     window.__faravana3DStatus={state:'fallback-2d',stage:'initialize-scene',error:String(error&&error.stack||error&&error.message||error)};
+     console.error('[Faravana 3D] Initialization failed; using interactive 2D board',error);
      return;
     }
    }
@@ -1204,11 +1228,19 @@ function retryVisibleInit(){
  if(!initRetryFrame)initRetryFrame=requestAnimationFrame(run);
 }
 window.renderMonopoly3D=function(game,positions,names,prices,colors){
+ if(force2DFallback){
+  const fallbackBoard=document.getElementById('board');
+  if(fallbackBoard)fallbackBoard.style.display='grid';
+  return false;
+ }
  pendingRender={game,positions,names,prices,colors};
  try{
   if(!started&&!init()){
    if(!window.THREE){
-    report3DError('three.js load','کتابخانه Three.js بارگذاری نشده است');
+    force2DFallback=true;
+    const fallbackBoard=document.getElementById('board');
+    if(fallbackBoard)fallbackBoard.style.display='grid';
+    window.__faravana3DStatus={state:'fallback-2d',stage:'three-js-load',error:'کتابخانه Three.js بارگذاری نشده است'};
    }else if(!window.__faravana3DStatus||window.__faravana3DStatus.state!=='error'){
     retryVisibleInit();
    }
@@ -1233,7 +1265,16 @@ window.renderMonopoly3D=function(game,positions,names,prices,colors){
    webgl:!!(renderer&&renderer.getContext())
   };
  }catch(error){
-  report3DError(started?'refresh board':'initialize scene',error);
+  if(started){
+   console.error('[Faravana 3D] Board refresh failed; keeping 2D board available',error);
+  }
+  force2DFallback=true;
+  started=false;
+  if(stage)stage.classList.remove('monopoly-3d-active');
+  if(canvas)canvas.style.display='none';
+  const fallbackBoard=document.getElementById('board');
+  if(fallbackBoard)fallbackBoard.style.display='grid';
+  window.__faravana3DStatus={state:'fallback-2d',stage:'board-refresh',error:String(error&&error.stack||error&&error.message||error)};
  }
 };
 

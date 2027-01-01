@@ -1429,7 +1429,7 @@ app.get('/api/admin/users', requireAuth, requireAdmin, async (req, res) => {
 app.get('/api/user/state', requireAuth, async (req, res) => {
   const client = await pool.connect();
   try {
-    await settleAbundanceSession(client, req.user.id, true);
+    await settleAbundanceSession(client, req.user.id, true, true);
     const snapshot = await client.query(
       `SELECT us.state,us.updated_at,
         COALESCE(

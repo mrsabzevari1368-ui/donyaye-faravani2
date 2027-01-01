@@ -125,6 +125,37 @@ const root = path.resolve(__dirname, '..');
     }
     result.gameplay = gameplay;
 
+    const fallback = await page.evaluate(async () => {
+      const canvas = document.querySelector('#monopoly #board3dCanvas');
+      const board = document.querySelector('#monopoly #board');
+      const stage = document.querySelector('#monopoly .board-stage');
+      if (!canvas || !board || !stage) throw new Error('Cannot verify WebGL fallback without the 3D board.');
+      const game = window.g();
+      game.turn = 'me';
+      game.pendingBuy = null;
+      const startPosition = game.pos;
+      canvas.dispatchEvent(new Event('webglcontextlost', { cancelable: true }));
+      await new Promise(resolve => setTimeout(resolve, 80));
+      const boardVisible = getComputedStyle(board).display !== 'none' &&
+        !stage.classList.contains('monopoly-3d-active');
+      const rollButton = document.querySelector('#rollBtn');
+      if (!rollButton || rollButton.disabled) throw new Error('2D fallback did not restore an enabled dice button.');
+      rollButton.click();
+      await new Promise(resolve => setTimeout(resolve, 850));
+      return {
+        boardVisible,
+        state: window.__faravana3DStatus?.state,
+        startPosition,
+        movedPosition: window.g().pos,
+        rollButtonDisabled: document.querySelector('#rollBtn')?.disabled
+      };
+    });
+    if (!fallback.boardVisible || fallback.state !== 'fallback-2d' ||
+        fallback.startPosition === fallback.movedPosition) {
+      throw new Error('INTERACTIVE 2D FALLBACK TEST FAILED: ' + JSON.stringify(fallback));
+    }
+    result.fallback = fallback;
+
     await page.screenshot({ path: path.join(root, 'monopoly3d-smoke.png'), fullPage: true });
     let distinctPixelSamples = 0;
     if (result.canvas) {
