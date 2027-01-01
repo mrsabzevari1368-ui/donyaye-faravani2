@@ -1808,6 +1808,8 @@ app.post('/api/abundance/spend', requireAuth, async (req,res) => {
   const description = String(req.body.description || 'هزینه روزانه').trim().slice(0,200);
   const localDate = req.body.localDate ? String(req.body.localDate).slice(0,10) : null;
   const idempotencyKey = req.body.idempotencyKey ? String(req.body.idempotencyKey).slice(0,100) : null;
+  if (localDate && !/^\\d{4}-\\d{2}-\\d{2}$/.test(localDate))
+    return res.status(400).json({error:'تاریخ هزینه آفلاین معتبر نیست.'});
   if (idempotencyKey && !/^[a-zA-Z0-9_-]{8,100}$/.test(idempotencyKey))
     return res.status(400).json({error:'شناسه هزینه آفلاین معتبر نیست.'});
   if (!/^[0-9]{1,30}$/.test(amount) || BigInt(amount)<=0n)
@@ -1815,7 +1817,10 @@ app.post('/api/abundance/spend', requireAuth, async (req,res) => {
 
   const client = await pool.connect();
   try {
-    await settleAbundanceSession(client,req.user.id,true);
+    const offlinePending = Boolean(idempotencyKey && localDate);
+    // Pending offline expenses must be written before settlement; otherwise a
+    // sleeping/restarted server could mark yesterday failed before the queue syncs.
+    if (!offlinePending) await settleAbundanceSession(client,req.user.id,true);
     await client.query('BEGIN');
     const sr = await client.query(
       "SELECT * FROM abundance_game_sessions WHERE user_id=$1 AND status='active' FOR UPDATE",
@@ -1826,10 +1831,15 @@ app.post('/api/abundance/spend', requireAuth, async (req,res) => {
       return res.status(409).json({error:'بازی فعالی وجود ندارد یا بازی پایان یافته است.'});
     }
     const game = sr.rows[0];
-    const dr = await client.query(
-      "SELECT * FROM abundance_game_days WHERE session_id=$1 AND day_number=$2 AND status='open' FOR UPDATE",
-      [game.id,game.current_day]
-    );
+    const dr = offlinePending
+      ? await client.query(
+          "SELECT * FROM abundance_game_days WHERE session_id=$1 AND local_date=$2 AND status='open' FOR UPDATE",
+          [game.id,localDate]
+        )
+      : await client.query(
+          "SELECT * FROM abundance_game_days WHERE session_id=$1 AND day_number=$2 AND status='open' FOR UPDATE",
+          [game.id,game.current_day]
+        );
     if (!dr.rowCount) {
       await client.query('ROLLBACK');
       return res.status(409).json({error:'بودجه روز جاری در دسترس نیست.'});
@@ -1898,7 +1908,7 @@ app.post('/api/abundance/spend', requireAuth, async (req,res) => {
     const remainingAfterSpend = (BigInt(dailyBudget)-BigInt(spent)).toString();
     await client.query('COMMIT');
     res.json({ok:true,data:{
-      currentDay:Number(game.current_day),spent,dailyBudget,remaining:remainingAfterSpend,
+      currentDay:Number(day.day_number),spent,dailyBudget,remaining:remainingAfterSpend,
       ledger:ledgerEntry.rows[0]
     },message:'هزینه ثبت شد.'});
   } catch(e) {
