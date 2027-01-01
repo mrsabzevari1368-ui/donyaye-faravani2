@@ -1559,7 +1559,10 @@ function show(id){
   const backButton=$('backToMenuButton');
   if(backButton)backButton.hidden=(id==='home'||id==='account');
   window.scrollTo(0,0);
-  if(id==='wallet')renderTransactions();
+  if(id==='wallet'){
+    renderTransactions();
+    refreshAbundanceWalletCredits();
+  }
   if(id==='progress')renderProgress();
   if(id==='rewards')renderRewards();
   if(id==='monopoly')renderGame();
@@ -2010,6 +2013,7 @@ function movePlayer(who,d){
     else x.botJailed=1;
     x.message+=' انتقال به بازداشتگاه!';
     playGameSound('jail');
+    renderGame();
     return;
   }
 
@@ -2060,6 +2064,8 @@ function movePlayer(who,d){
   else playGameSound('move');
 
   checkGameBankruptcy(x);
+  // Refresh the visible board immediately after the logical position changes.
+  renderGame();
 }
 
 function buyProperty(i){
@@ -2727,6 +2733,34 @@ function setAbundanceRecoveryUI(loading,message){
  if(button){button.disabled=!!loading||abundanceStartInProgress;button.textContent=loading?'در حال بازیابی سوابق...':'شروع بازی فراوانی';}
  const status=$('abStatus');
  if(status&&message)status.textContent=message;
+}
+async function refreshAbundanceWalletCredits(){
+ if(!token)return;
+ try{
+  const response=await api('/api/user/state',null,'GET');
+  const serverState=response&&response.data&&response.data.state;
+  const credits=serverState&&Array.isArray(serverState.transactions)
+   ?serverState.transactions.filter(item=>item&&item.source==='abundance_game')
+   :[];
+  if(!credits.length)return;
+  const existing=new Set((data.transactions||[]).map(item=>String(item.id)));
+  let changed=false;
+  for(const credit of credits){
+   const id=String(credit.id);
+   if(!existing.has(id)){
+    data.transactions.push(credit);
+    existing.add(id);
+    changed=true;
+   }
+  }
+  if(changed){
+   store.set('transactions',data.transactions);
+   updateHome();
+   if(document.getElementById('wallet')?.classList.contains('active'))renderTransactions();
+  }
+ }catch(error){
+  console.warn('Automatic abundance wallet credit refresh:',error.message);
+ }
 }
 async function loadAbundanceStatus(){
  if(abundanceStatusLoading)return;
