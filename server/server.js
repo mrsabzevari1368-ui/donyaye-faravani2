@@ -1525,6 +1525,13 @@ async function settleAbundanceSession(client, userId, creditWallet = false) {
       );
       if (!dr.rowCount) throw new Error('روز جاری بازی در پایگاه داده پیدا نشد.');
       const day = dr.rows[0];
+      // Reconcile the cached counter from the authoritative ledger before deciding failure.
+      // This prevents a stale spent_amount from incorrectly blocking next-day credit.
+      const reconciledDay = await client.query(
+        "UPDATE abundance_game_days d SET spent_amount=COALESCE((SELECT SUM(l.amount) FROM abundance_game_ledger l WHERE l.day_id=d.id AND l.entry_type='spend'),0) WHERE d.id=$1 RETURNING spent_amount::text",
+        [day.id]
+      );
+      day.spent_amount = reconciledDay.rows[0].spent_amount;
       if (String(day.local_date).slice(0,10) >= today) break;
 
       if (BigInt(day.spent_amount) < BigInt(day.allocated_amount)) {
@@ -1682,6 +1689,10 @@ app.get('/api/abundance/status', requireAuth, async (req,res) => {
       'SELECT l.id,l.entry_type,l.amount::text,l.description,l.created_at,d.day_number,d.local_date FROM abundance_game_ledger l JOIN abundance_game_days d ON d.id=l.day_id WHERE l.session_id=$1 ORDER BY l.created_at DESC LIMIT 200',
       [game.id]
     );
+    const walletCredits = await pool.query(
+      'SELECT id,amount::text,day_number,local_date,created_at FROM abundance_wallet_credits WHERE user_id=$1 AND session_id=$2 ORDER BY day_number',
+      [req.user.id,game.id]
+    );
     res.json({data:{
       id:game.id,status:game.status,duration:Number(game.duration_days),
       currentDay:Number(game.current_day),cancelledDay:Number(game.cancelled_day||0),baseAmount:String(game.base_amount),
@@ -1689,7 +1700,7 @@ app.get('/api/abundance/status', requireAuth, async (req,res) => {
       dailyBudget:current?String(current.allocated_amount):'0',
       spent:current?String(current.spent_amount):'0',
       remaining:current?(BigInt(current.allocated_amount)-BigInt(current.spent_amount)).toString():'0',
-      days:dr.rows,ledger:lr.rows
+      days:dr.rows,ledger:lr.rows,walletCredits:walletCredits.rows
     }});
   } catch(e) {
     console.error('Abundance status:',e);
