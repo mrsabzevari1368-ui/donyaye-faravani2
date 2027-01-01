@@ -1052,8 +1052,8 @@ if(focus){
 tx=focus.position.x;
 tz=focus.position.z;
 ty=.38;
-radius=8.2;
-height=6.8;
+radius=0;
+height=22;
 }
 zoom=1;
 }else if(cameraMode==='manual'){
