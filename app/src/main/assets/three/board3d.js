@@ -519,6 +519,42 @@ function buildCity(){
 }
 
 
+function buildOuterCity(){
+  // Extend the city beyond the circular game island so the whole play area
+  // reads as one continuous urban environment, not an isolated central diorama.
+  const road=mat(0x173d32,.12,.8);
+  const line=mat(0xd9b45f,.55,.3);
+  addBox(scene,18.2,.045,.72,0,.02,0,road);
+  addBox(scene,.72,.045,18.2,0,.025,0,road);
+  for(let i=-8;i<=8;i+=.8){
+    addBox(scene,.22,.012,.025,i,.052,0,line);
+    addBox(scene,.025,.012,.22,0,.055,i,line);
+  }
+
+  const blocks=[
+    [-7.2,-6.5,.95,.88,1.55,0xd8e3d7],[-5.6,-7.2,.9,.95,1.12,0xe6d6ad],
+    [-3.7,-7.1,.88,.9,1.78,0xc3d8ce],[-1.8,-7.4,.92,.88,1.28,0xe8dfc8],
+    [1.8,-7.4,.92,.88,1.62,0xe4c98f],[3.8,-7.1,.88,.9,1.15,0xd7e3d6],
+    [5.7,-7.2,.92,.9,1.85,0xc5d9c9],[7.25,-6.35,.95,.88,1.34,0xe8dfc8],
+    [-7.3,-4.4,.92,.9,1.22,0xe5d2a7],[7.3,-4.35,.92,.9,1.72,0xd6e2d4],
+    [-7.35,-2.2,.92,.9,1.8,0xe4c98f],[7.35,-2.1,.92,.9,1.26,0xc5d9c9],
+    [-7.35,2.15,.92,.9,1.38,0xd7e3d6],[7.35,2.2,.92,.9,1.82,0xe8dfc8],
+    [-7.3,4.35,.92,.9,1.68,0xc2d9ca],[7.3,4.4,.92,.9,1.2,0xe6d6ad],
+    [-7.2,6.4,.95,.88,1.35,0xe8dfc8],[-5.6,7.2,.9,.95,1.8,0xc5d9c9],
+    [-3.7,7.1,.88,.9,1.22,0xe5d2a7],[-1.8,7.4,.92,.88,1.7,0xd7e3d6],
+    [1.8,7.4,.92,.88,1.25,0xe6d6ad],[3.8,7.1,.88,.9,1.82,0xc2d9ca],
+    [5.7,7.2,.92,.9,1.32,0xe8dfc8],[7.2,6.4,.95,.88,1.62,0xd6e2d4]
+  ];
+  blocks.forEach(v=>cityBuilding(...v));
+  [
+    [-8.1,-5.5],[-8.1,0],[-8.1,5.5],[8.1,-5.5],[8.1,0],[8.1,5.5],
+    [-5.1,-8.0],[0,-8.0],[5.1,-8.0],[-5.1,8.0],[0,8.0],[5.1,8.0]
+  ].forEach(v=>cityTree(v[0],v[1]));
+  [[-6.3,-5.9,.4],[6.3,-5.9,-.4],[-6.3,5.9,Math.PI-.4],[6.3,5.9,Math.PI+.4]]
+    .forEach(v=>cityLamp(v[0],v[1],v[2]));
+}
+
+
 function makeDie(){
  const group=new THREE.Group();
  const ivory=mat(0xfff4d8,.32,.24);
