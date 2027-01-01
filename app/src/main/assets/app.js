@@ -3110,3 +3110,5 @@ function resetAbundanceGame(){
  if(getAb()&&getAb().status==='active')return toast('بازی فعالی وجود دارد و امکان شروع مجدد نیست.');
  $('abundanceResult').hidden=true;
 }
+
+// Faravana 1.1.8: update expense UI from server response without redundant status reloads.
