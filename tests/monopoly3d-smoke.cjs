@@ -59,7 +59,7 @@ const root = path.resolve(__dirname, '..');
       const propertyIndex = Object.keys(prices).map(Number).find(index => Number(prices[index]) > 0 && Number(prices[index]) <= game.cash);
       if (propertyIndex < 0) throw new Error('No affordable purchasable property exists for the gameplay test.');
       game.turn = 'me';
-      game.cash = 1500;
+      game.cash = Number(prices[propertyIndex]) + 1000000;
       game.pos = propertyIndex;
       window.renderGame();
       window.buyProperty(propertyIndex);
