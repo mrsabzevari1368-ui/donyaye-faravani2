@@ -513,6 +513,8 @@ function buildCity(){
   [[-3.62,-.15,0],[3.62,.15,Math.PI],[0,-3.65,Math.PI/2],[0,3.65,-Math.PI/2]].forEach(v=>cityLamp(...v));
   cityBench(-1.65,-1.55,.45);cityBench(1.65,1.55,Math.PI+.45);
   parkPatch(-1.72,1.65,.3);parkPatch(1.72,-1.65,-.3);
+  // A recognizable civic plaza gives the city a landmark instead of an empty center.
+  cityFountain();
   [[-3.55,0],[3.55,0],[0,-3.55],[0,3.55]].forEach(v=>addPillar(v[0],v[1]));
 }
 
@@ -611,15 +613,15 @@ function buildBoard(){
 
  buildCity();
  buildDice();
-  const plaque=addBox(scene,4.7,.12,2.1,0,.34,0,mat(0x123e30,.55,.3));
+  const plaque=addBox(scene,3.15,.10,1.05,0,.34,-.72,mat(0x123e30,.55,.3));
  plaque.receiveShadow=true;
 
- const logo=textSprite('فراوانا',{color:'#f9e3a5',font:'bold 58px sans-serif',width:4.2,height:1.05});
- logo.position.set(0,.48,0);
+ const logo=textSprite('فراوانا',{color:'#f9e3a5',font:'bold 58px sans-serif',width:3.0,height:.72});
+ logo.position.set(0,.48,-.82);
  scene.add(logo);
 
- const sub=textSprite('بازی خرید و توسعه املاک',{color:'#e4d3a6',font:'bold 27px sans-serif',width:3.5,height:.38});
- sub.position.set(0,.49,.72);
+ const sub=textSprite('بازی خرید و توسعه املاک',{color:'#e4d3a6',font:'bold 22px sans-serif',width:2.8,height:.30});
+ sub.position.set(0,.49,-.38);
  scene.add(sub);
 
  [[-4.1,-4.1],[4.1,-4.1],[-4.1,4.1],[4.1,4.1]].forEach(p=>addPillar(p[0],p[1]));
