@@ -1607,7 +1607,14 @@ function rollDice() {
     try {
       const first = 1 + Math.floor(Math.random() * 6);
       const second = 1 + Math.floor(Math.random() * 6);
-      if (window.rollMonopoly3DDice) window.rollMonopoly3DDice(first, second);
+      // 3D dice animation is optional: a renderer/WebGL issue must never block the actual turn.
+      if (typeof window.rollMonopoly3DDice === 'function') {
+        try {
+          window.rollMonopoly3DDice(first, second);
+        } catch (diceRenderError) {
+          console.warn('3D dice animation unavailable; continuing the turn:', diceRenderError);
+        }
+      }
 
       if (die) {
         die.classList.remove('rolling');
@@ -1822,7 +1829,11 @@ function g(){
     saveGameOnly();
   }
   const x=data.game;
-  x.ledger=x.ledger||freshLedger();
+  const defaultLedger=freshLedger();
+  x.ledger=x.ledger||defaultLedger;
+  ['me','bot'].forEach(who=>{
+    x.ledger[who]={...defaultLedger[who],...(x.ledger[who]||{})};
+  });
   x.history=x.history||[];
   x.year=x.year||1;
   x.independentYears=x.independentYears||0;
