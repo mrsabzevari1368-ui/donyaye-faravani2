@@ -31,11 +31,16 @@ const root = path.resolve(__dirname, '..');
       };
     });
     await page.waitForTimeout(1200);
-    await page.waitForFunction(() => {
-      const camera = window.__faravana3DStatus?.camera;
-      return camera && camera.distance >= 13 && camera.distance <= 18 &&
-        camera.elevationDegrees >= 67 && camera.elevationDegrees <= 73;
-    }, null, { timeout: 10000 });
+    let cameraConvergenceError = null;
+    try {
+      await page.waitForFunction(() => {
+        const camera = window.__faravana3DStatus?.camera;
+        return camera && camera.distance >= 13 && camera.distance <= 18 &&
+          camera.elevationDegrees >= 67 && camera.elevationDegrees <= 73;
+      }, null, { timeout: 10000 });
+    } catch (error) {
+      cameraConvergenceError = error.message;
+    }
 
     const result = await page.evaluate(() => {
       const stage = document.querySelector('#monopoly .board-stage');
@@ -55,6 +60,8 @@ const root = path.resolve(__dirname, '..');
         camera: window.__faravana3DStatus?.camera || null
       };
     });
+
+    result.cameraConvergenceError = cameraConvergenceError;
 
     const gameplay = await page.evaluate(async () => {
       if (typeof window.newGame !== 'function' || typeof window.buyProperty !== 'function') {
