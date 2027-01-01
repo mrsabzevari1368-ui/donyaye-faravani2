@@ -1430,17 +1430,31 @@ app.get('/api/user/state', requireAuth, async (req, res) => {
   const client = await pool.connect();
   try {
     await settleAbundanceSession(client, req.user.id, true);
-    const r = await client.query('SELECT state,updated_at FROM user_state WHERE user_id=$1', [req.user.id]);
-    const credits = await client.query('SELECT id,amount::text,day_number,local_date,created_at FROM abundance_wallet_credits WHERE user_id=$1 ORDER BY id', [req.user.id]);
-    const state = r.rowCount && r.rows[0].state ? r.rows[0].state : {};
+    const snapshot = await client.query(
+      `SELECT us.state,us.updated_at,
+        COALESCE(
+          json_agg(json_build_object(
+            'id',c.id,'amount',c.amount::text,'day_number',c.day_number,
+            'local_date',c.local_date,'created_at',c.created_at
+          ) ORDER BY c.id) FILTER (WHERE c.id IS NOT NULL),
+          '[]'::json
+        ) AS credits
+       FROM (SELECT $1::bigint AS user_id) u
+       LEFT JOIN user_state us ON us.user_id=u.user_id
+       LEFT JOIN abundance_wallet_credits c ON c.user_id=u.user_id
+       GROUP BY us.state,us.updated_at`,
+      [req.user.id]
+    );
+    const row = snapshot.rows[0] || {};
+    const state = row.state || {};
     const transactions = Array.isArray(state.transactions) ? [...state.transactions] : [];
     const existing = new Set(transactions.map(x => String(x.id)));
-    for (const credit of credits.rows) {
+    for (const credit of (row.credits || [])) {
       const id = 'abundance-' + credit.id;
       if (existing.has(id)) continue;
       transactions.push({id,type:'in',amount:Number(credit.amount),note:'شارژ خودکار بازی فراوانی · روز ' + credit.day_number,date:credit.created_at,source:'abundance_game',dayNumber:Number(credit.day_number),localDate:String(credit.local_date).slice(0,10)});
     }
-    res.json({data:{state:{...state,transactions},updated_at:r.rowCount?r.rows[0].updated_at:null}});
+    res.json({data:{state:{...state,transactions},updated_at:row.updated_at||null}});
   } catch (e) {
     console.error('User state and abundance wallet settlement:', e);
     res.status(500).json({error:'دریافت اطلاعات حساب انجام نشد.'});
