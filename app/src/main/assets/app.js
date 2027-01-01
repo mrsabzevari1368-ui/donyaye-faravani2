@@ -2853,9 +2853,26 @@ async function loadAbundanceStatus(){
    id:g.id,status:g.status,duration:g.duration,currentDay:g.currentDay,cancelledDay:Number(g.cancelledDay||0),
    baseAmount:String(g.baseAmount||0),dailyAmount:String(g.dailyBudget||0),
    spent:String(g.spent||0),remaining:String(g.remaining||'0'),
-   currency:'IRT',lastDay:today,days:days,ledger:Array.isArray(g.ledger)?g.ledger:[]
+   currency:'IRT',lastDay:today,days:days,ledger:Array.isArray(g.ledger)?g.ledger:[],
+   walletCredits:Array.isArray(g.walletCredits)?g.walletCredits:[]
   };
+  const existingCredits=new Set((data.transactions||[]).map(item=>String(item.id)));
+  let creditsChanged=false;
+  for(const credit of data.abundanceGame.walletCredits){
+   const id='abundance-'+credit.id;
+   if(existingCredits.has(id))continue;
+   data.transactions.push({
+    id,type:'in',amount:Number(credit.amount),
+    note:'شارژ خودکار بازی فراوانی · روز '+credit.day_number,
+    date:credit.created_at,source:'abundance_game',
+    dayNumber:Number(credit.day_number),localDate:String(credit.local_date).slice(0,10)
+   });
+   existingCredits.add(id);
+   creditsChanged=true;
+  }
+  if(creditsChanged)store.set('transactions',data.transactions);
   store.set('abundanceGame',data.abundanceGame);
+  if(creditsChanged)updateHome();
   abundanceStatusReady=true;
   renderAbundance();
  }catch(error){
