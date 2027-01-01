@@ -1194,3 +1194,4 @@ window.renderMonopoly3D=function(game,positions,names,prices,colors){
 };
 
 })();
+// Monopoly smart camera: vertical overhead framing (90-degree view).
