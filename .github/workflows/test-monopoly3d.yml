@@ -4,6 +4,7 @@ on:
   push:
     branches: [main, faravana-monopoly-city-board]
     paths:
+      - 'app/build.gradle'
       - 'app/src/main/assets/three/**'
       - 'app/src/main/assets/app.js'
       - 'tests/monopoly3d-smoke.cjs'
