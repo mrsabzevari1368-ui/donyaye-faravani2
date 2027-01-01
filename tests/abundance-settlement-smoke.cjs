@@ -156,6 +156,35 @@ async function run() {
   assert.equal(fullDay.state.ledger.filter(item => item.idempotency_key === 'credit:2').length, 1);
   assert.equal(fullDay.state.walletCredits.filter(item => Number(item.day_number) === 2).length, 1);
 
+  const deferredDay = makeClient({
+    today: '2027-01-02',
+    session: { id: 9, user_id: 11, status: 'active', current_day: 1, duration_days: 30, base_amount: '100' },
+    days: [{ id: 31, session_id: 9, day_number: 1, local_date: '2027-01-01', allocated_amount: '100', spent_amount: '0', status: 'open' }],
+    ledger: []
+  });
+  // The background scheduler must leave an incomplete day open for queued offline sync.
+  await settleAbundanceSession(deferredDay.client, 11, true, true);
+  assert.equal(deferredDay.state.session.status, 'active');
+  assert.equal(deferredDay.state.days[0].status, 'open');
+  assert.equal(Number(deferredDay.state.session.current_day), 1);
+  deferredDay.state.ledger.push({
+    id: 3, user_id: 11, session_id: 9, day_id: 31, entry_type: 'spend',
+    amount: '100', idempotency_key: 'offline:pending-day1'
+  });
+  // The foreground status request settles after queued expenses have synced.
+  await settleAbundanceSession(deferredDay.client, 11, true, false);
+  assert.equal(Number(deferredDay.state.session.current_day), 2);
+  assert.equal(String(deferredDay.state.days.find(day => Number(day.day_number) === 2).allocated_amount), '200');
+
+  const spendRouteStart = serverSource.indexOf("app.post('/api/abundance/spend'");
+  const spendRouteEnd = serverSource.indexOf('\\n\\n// Edit a purchase', spendRouteStart);
+  const spendRoute = serverSource.slice(spendRouteStart, spendRouteEnd > spendRouteStart ? spendRouteEnd : spendRouteStart + 9000);
+  assert.ok(spendRoute.includes('const offlinePending = Boolean(idempotencyKey && localDate);'));
+  assert.ok(spendRoute.includes('if (!offlinePending) await settleAbundanceSession(client,req.user.id,true);'));
+  assert.ok(spendRoute.includes('local_date=$2 AND status=\\'open\\''));
+  assert.ok(serverSource.includes('settleAbundanceSession(client, row.user_id, true, true)'),
+    'The background scheduler must defer incomplete-day failure');
+
   const incompleteDay = makeClient({
     today: '2027-01-02',
     session: { id: 8, user_id: 10, status: 'active', current_day: 1, duration_days: 30, base_amount: '100' },
