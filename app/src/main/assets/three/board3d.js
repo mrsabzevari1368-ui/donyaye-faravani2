@@ -832,6 +832,7 @@ cameraFocus=new THREE.Vector3(0,.25,0);
 camera.position.set(20,17,20);
 camera.lookAt(0,0,0);
 
+ // Android WebView compatibility pass: 1.1.3
  // Android WebView devices differ in GPU/antialias support. Try a conservative
  // mobile context first, then a standard context on a fresh canvas.
  const contextAttempts=[
