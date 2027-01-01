@@ -64,9 +64,9 @@ function textSprite(text,options={}){
 
   const lines=String(text||'').split('\n').filter(Boolean);
   const fontFamily='Tahoma, Arial, sans-serif';
-  let fontSize=options.fontSize||88;
+  let fontSize=(options.fontSize||88)*1.5;
 
-  if(lines.length>2) fontSize=76;
+  if(lines.length>2) fontSize=76*1.5;
 
   ctx.font=options.font||('bold '+fontSize+'px '+fontFamily);
 
@@ -1061,7 +1061,7 @@ if(focus){
 tx=focus.position.x;
 tz=focus.position.z;
 ty=.38;
-radius=0;
+radius=5.27;
 height=14.5;
 }
 zoom=1;
