@@ -1886,7 +1886,7 @@ app.put('/api/abundance/expense/:id', requireAuth, async (req,res) => {
   const id=String(req.params.id||'');
   const amount=String(req.body.amount||'').trim();
   const description=String(req.body.description||'').trim().slice(0,200);
-  if(!/^[0-9a-f-]{36}$/i.test(id)) return res.status(400).json({error:'شناسه خرید معتبر نیست.'});
+  if(!/^[0-9]{1,20}$/.test(id)) return res.status(400).json({error:'شناسه خرید معتبر نیست.'});
   if(!/^[0-9]{1,30}$/.test(amount)||BigInt(amount)<=0n) return res.status(400).json({error:'مبلغ خرید معتبر نیست.'});
   if(!description) return res.status(400).json({error:'شرح خرید را وارد کنید.'});
   const client=await pool.connect();
@@ -1923,7 +1923,7 @@ app.put('/api/abundance/expense/:id', requireAuth, async (req,res) => {
 // Delete a purchase in the currently open day of the active abundance game.
 app.delete('/api/abundance/expense/:id', requireAuth, async (req,res) => {
   const id=String(req.params.id||'');
-  if(!/^[0-9a-f-]{36}$/i.test(id)) return res.status(400).json({error:'شناسه خرید معتبر نیست.'});
+  if(!/^[0-9]{1,20}$/.test(id)) return res.status(400).json({error:'شناسه خرید معتبر نیست.'});
   const client=await pool.connect();
   try{
     await client.query('BEGIN');
