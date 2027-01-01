@@ -6,7 +6,7 @@ let tiles=[],buildings=[],propertyLots=[],propertyStructures=[],angle=.72,drag=n
 let boardResizeObserver=null;
 let boardResizeHandler=null;
 let boardResizeFn=null;
-let cameraMode='overview',cameraZoom=1,activeToken='player';
+let cameraMode='smart',cameraZoom=1,activeToken='player';
 let diceRig=null,diceA=null,diceB=null,diceSpinUntil=0,diceHideAt=0,diceSpinValues=[1,1],diceSettled=false;
 let lastPlayerPos=null,lastBotPos=null,cameraLook=null;
 let cameraFocus=null,cameraFocusActive=false;
@@ -37,7 +37,16 @@ function textSprite(text,options={}){
     ctx.shadowColor='rgba(0,0,0,.65)';
     ctx.shadowBlur=22;
     ctx.beginPath();
-    ctx.roundRect(16,16,992,352,34);
+    if(typeof ctx.roundRect==='function'){
+      ctx.roundRect(16,16,992,352,34);
+    }else{
+      const x=16,y=16,w=992,h=352,r=34;
+      ctx.beginPath();
+      ctx.moveTo(x+r,y);ctx.lineTo(x+w-r,y);ctx.quadraticCurveTo(x+w,y,x+w,y+r);
+      ctx.lineTo(x+w,y+h-r);ctx.quadraticCurveTo(x+w,y+h,x+w-r,y+h);
+      ctx.lineTo(x+r,y+h);ctx.quadraticCurveTo(x,y+h,x,y+h-r);
+      ctx.lineTo(x,y+r);ctx.quadraticCurveTo(x,y,x+r,y);ctx.closePath();
+    }
     ctx.fill();
 
     ctx.shadowBlur=0;
