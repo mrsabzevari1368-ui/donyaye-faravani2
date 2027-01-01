@@ -1069,8 +1069,8 @@ if(focus){
 tx=focus.position.x;
 tz=focus.position.z;
 ty=.38;
-radius=14;
-height=38.5;
+radius=5.27;
+height=14.5;
 }
 zoom=1;
 }else if(cameraMode==='manual'){
@@ -1091,6 +1091,15 @@ targetLook.set(tx,ty,tz);
 camera.position.lerp(desiredCamera,.144);
 cameraLook.lerp(targetLook,.172);
 camera.lookAt(cameraLook);
+  if(window.__faravana3DStatus){
+   const dx=camera.position.x-cameraLook.x;
+   const dy=camera.position.y-cameraLook.y;
+   const dz=camera.position.z-cameraLook.z;
+   window.__faravana3DStatus.camera={
+    distance:camera.position.distanceTo(cameraLook),
+    elevationDegrees:Math.atan2(dy,Math.hypot(dx,dz))*180/Math.PI
+   };
+  }
   try{
    renderer.render(scene,camera);
   }catch(renderError){
