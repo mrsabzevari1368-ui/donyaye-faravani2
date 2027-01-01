@@ -50,6 +50,40 @@ const root = path.resolve(__dirname, '..');
       };
     });
 
+    const gameplay = await page.evaluate(async () => {
+      if (typeof window.newGame !== 'function' || typeof window.buyProperty !== 'function') {
+        throw new Error('Game purchase handlers are not available.');
+      }
+      window.newGame();
+      const game = window.g();
+      game.turn = 'me';
+      game.cash = 1500;
+      window.buyProperty(1);
+      await new Promise(resolve => setTimeout(resolve, 250));
+      const purchase = {
+        owner: window.g().owned[1],
+        selectedProperty: window.__faravana3DStatus?.selectedProperty,
+        structures: window.__faravana3DStatus?.city?.propertyStructures || 0,
+        detailText: document.querySelector('#mw-selected-property')?.textContent || ''
+      };
+      window.newGame();
+      window.g().turn = 'me';
+      document.querySelector('#rollBtn').click();
+      await new Promise(resolve => setTimeout(resolve, 950));
+      return {
+        purchase,
+        lastRoll: window.g().lastRoll || null,
+        dice: window.__faravana3DStatus?.dice || null
+      };
+    });
+    if (gameplay.purchase.owner !== 'me' || gameplay.purchase.selectedProperty !== 1 ||
+        gameplay.purchase.structures < 1 || !gameplay.purchase.detailText.includes('خیابان بهار') ||
+        !Array.isArray(gameplay.lastRoll) || gameplay.lastRoll.length !== 2 ||
+        !gameplay.dice || !Array.isArray(gameplay.dice.values)) {
+      throw new Error('REAL APP GAMEPLAY TEST FAILED: ' + JSON.stringify(gameplay));
+    }
+    result.gameplay = gameplay;
+
     await page.screenshot({ path: path.join(root, 'monopoly3d-smoke.png'), fullPage: true });
     let distinctPixelSamples = 0;
     if (result.canvas) {
