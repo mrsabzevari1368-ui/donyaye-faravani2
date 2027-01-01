@@ -1450,3 +1450,6 @@ nav button{
 .ab-finance{border:1px solid #e4ddc9;background:#fffefa}
 .ab-history{margin-top:10px}
 @media(max-width:380px){.ab-hero{padding:19px 15px}.ab-balance b{font-size:25px}.ab-secondary-actions{gap:6px}.ab-secondary-actions>button{padding:8px 9px;font-size:11px}}
+
+/* Selected property information for the 3D city board. */
+.mw-selected-property{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin:10px 0 14px;padding:12px 14px;border:1px solid rgba(217,180,95,.55);border-radius:14px;background:linear-gradient(135deg,rgba(8,62,46,.96),rgba(16,42,34,.96));color:#fff0c7;box-shadow:0 8px 22px rgba(0,0,0,.16);font-size:13px;line-height:1.7;direction:rtl}.mw-selected-property b{flex-basis:100%;font-size:15px;color:#f2cc78}.mw-selected-property span{white-space:nowrap}
