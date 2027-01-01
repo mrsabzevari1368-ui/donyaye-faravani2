@@ -91,7 +91,8 @@ const root = path.resolve(__dirname, '..');
     });
     if (gameplay.purchase.owner !== 'me' || gameplay.purchase.selectedProperty !== gameplay.purchase.index ||
         gameplay.purchase.structures < 1 || !gameplay.purchase.detailText.includes(gameplay.purchase.name) ||
-        !Array.isArray(gameplay.lastRoll) || gameplay.lastRoll.length !== 2) {
+        !Array.isArray(gameplay.lastRoll) || gameplay.lastRoll.length !== 2 ||
+        gameplay.movedPosition === gameplay.startPosition) {
       throw new Error('REAL APP GAMEPLAY TEST FAILED: ' + JSON.stringify(gameplay));
     }
     result.gameplay = gameplay;
