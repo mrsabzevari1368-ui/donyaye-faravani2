@@ -2819,19 +2819,37 @@ async function startAbundanceGame(){
  if(![30,60,90,100].includes(duration))return toast('مدت بازی معتبر نیست.');
  if(!/^[0-9]+$/.test(raw)||BigInt(raw)<=0n||BigInt(raw)*BigInt(duration)>BigInt(Number.MAX_SAFE_INTEGER))return toast('مبلغ پایه باید طوری باشد که بودجه روز آخر از محدوده مجاز بیشتر نشود.');
  const button=document.querySelector('#abundanceSetup button.primary');
- abundanceStartInProgress=true;if(button){button.disabled=true;button.textContent='در حال شروع بازی...';}
+ abundanceStartInProgress=true;
+ if(button){button.disabled=true;button.textContent='در حال شروع بازی...';}
  try{
-  await loadAbundanceStatus();
-  if(getAb()&&getAb().status==='active'){
-   toast('یک بازی فعال وجود دارد؛ همان بازی نمایش داده شد.');return;
-  }
+  // Do not let a failed status preflight prevent a valid start request.
   const created=await api('/api/abundance/start',{duration,baseAmount:raw});
-  if(!created||!created.data||!created.data.id)throw new Error('پاسخ سرور برای شروع بازی معتبر نیست.');
-  await loadAbundanceStatus();
+  if(!created||!created.data||!created.data.id)throw new Error('سرور بازی را ایجاد نکرد؛ پاسخ شروع معتبر نیست.');
+  const started=created.data;
+  data.abundanceGame={
+   id:started.id,status:'active',duration:Number(started.duration||duration),
+   currentDay:Number(started.currentDay||1),baseAmount:String(started.baseAmount||raw),
+   dailyAmount:String(started.dailyBudget||raw),spent:'0',currency:'IRT',
+   lastDay:dayKey(),days:[],ledger:[]
+  };
+  store.set('abundanceGame',data.abundanceGame);
+  renderAbundance();
   $('abAmount').value='';
-  toast('بازی فراوانی آغاز شد. بودجه هر روز خودکار افزایش می‌یابد.');
- }catch(e){toast(e.message||'شروع بازی انجام نشد.');}
- finally{abundanceStartInProgress=false;if(button){button.disabled=false;button.textContent='شروع بازی فراوانی';}}
+  toast('بازی فراوانی آغاز شد. بودجه روز اول ثبت شد.');
+  // Refresh details after the game is already visible; a refresh error must not undo it.
+  try{await loadAbundanceStatus();}catch(refreshError){console.warn('Abundance status refresh after start:',refreshError);}
+ }catch(e){
+  if(e.status===409){
+   try{await loadAbundanceStatus();}catch(refreshError){console.warn('Active abundance session refresh:',refreshError);}
+   toast('برای این حساب بازی فعالی وجود دارد؛ وضعیت همان بازی را بررسی کنید.');
+  }else{
+   toast(e.message||'شروع بازی انجام نشد.');
+  }
+ }
+ finally{
+  abundanceStartInProgress=false;
+  if(button){button.disabled=false;button.textContent='شروع بازی فراوانی';}
+ }
 }
 
 function abundancePendingKey(){return currentUser&&currentUser.id?'df_ab_pending_'+String(currentUser.id):'df_ab_pending_guest'}
