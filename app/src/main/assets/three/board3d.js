@@ -1062,10 +1062,10 @@ cameraZoom=Math.max(.65,Math.min(2,cameraZoom+(e.deltaY<0?.12:-.12)));
   if(now>=diceHideAt)diceRig.visible=false;
   if(window.__faravana3DStatus)window.__faravana3DStatus.dice={visible:diceRig.visible,settled:diceSettled,values:diceSpinValues.slice()};
  }
- let tx=0,tz=0,ty=.1,radius=20.5,height=17.5,zoom=cameraZoom;
+ let tx=0,tz=0,ty=.1,radius=20.5,height=17.5,zoom=cameraZoom,targetSource='overview';
 if(cameraMode==='smart'){
 const focus=activeToken==='bot'?(bot||player):(player||bot);
-let targetSource='token';
+targetSource=focus?'token':'overview';
 if(focus){
 tx=focus.position.x;
 tz=focus.position.z;
