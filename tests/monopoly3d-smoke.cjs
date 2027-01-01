@@ -119,7 +119,8 @@ const root = path.resolve(__dirname, '..');
         !result.webgl || result.canvasWidth < 100 || result.canvasHeight < 100 ||
         result.stageWidth < 100 || result.stageHeight < 150 || result.distinctPixelSamples < 3 ||
         !result.camera || result.camera.distance < 13 || result.camera.distance > 18 ||
-        result.camera.elevationDegrees < 67 || result.camera.elevationDegrees > 73) {
+        result.camera.elevationDegrees < 67 || result.camera.elevationDegrees > 73 ||
+        !result.camera.playerReady || !result.camera.botReady) {
       throw new Error('REAL APP 3D BOARD TEST FAILED: ' + JSON.stringify({ opened, result }));
     }
     if (pageErrors.length) throw new Error('Browser JavaScript errors: ' + pageErrors.join(' | '));
