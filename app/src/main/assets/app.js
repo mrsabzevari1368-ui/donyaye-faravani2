@@ -512,6 +512,17 @@ async function refreshSession(){
     if($('authMsg'))$('authMsg').textContent='نشست آنلاین ذخیره‌شده پیدا نشد. برای ورود به حساب، اینترنت را وصل کنید.';
     return false;
   }
+  // Restore the last locally saved account and its data immediately; server validation continues in background.
+  const cachedUser=readCachedUser();
+  if(cachedUser&&cachedUser.id){
+    currentUser=cachedUser;
+    role=cachedUser.role||localStorage.getItem('df_role')||'user';
+    guestMode=false;
+    activateUserData();
+    updateHome();
+    show('home');
+    if($('sessionInfo'))$('sessionInfo').textContent='حساب ذخیره‌شده؛ در حال همگام‌سازی...';
+  }
   try{
     const r=await api('/api/auth/me',null,'GET');
     currentUser=r.data;
