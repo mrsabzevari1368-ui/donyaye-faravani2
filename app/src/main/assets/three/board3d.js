@@ -783,11 +783,15 @@ if(!scene)return;
  }
 
  function place(token,index,offset){
+  if(!token)return;
   const route=routePoint(((Number(index)||0)%40+40)%40);
   const nx=Math.cos(route.angle),nz=Math.sin(route.angle);
-  token.userData.targetPosition=new THREE.Vector3(
-    route.x+nx*offset,.45,route.z+nz*offset
-  );
+  const target=new THREE.Vector3(route.x+nx*offset,.45,route.z+nz*offset);
+  token.userData.targetPosition=target;
+  // Apply the new tile position immediately as well as retaining the normal
+  // animation target. This prevents Android WebView frames from leaving a
+  // token stranded when requestAnimationFrame is throttled or paused.
+  token.position.copy(target);
  }
  place(player,game.pos||0,-.18);
  place(bot,game.botPos||0,.18);
