@@ -1665,7 +1665,7 @@ app.get('/api/abundance/status', requireAuth, async (req,res) => {
     );
     const current = dr.rows.find(x => Number(x.day_number)===Number(game.current_day)) || null;
     const lr = await pool.query(
-      'SELECT l.entry_type,l.amount::text,l.description,l.created_at,d.day_number,d.local_date FROM abundance_game_ledger l JOIN abundance_game_days d ON d.id=l.day_id WHERE l.session_id=$1 ORDER BY l.created_at DESC LIMIT 200',
+      'SELECT l.id,l.entry_type,l.amount::text,l.description,l.created_at,d.day_number,d.local_date FROM abundance_game_ledger l JOIN abundance_game_days d ON d.id=l.day_id WHERE l.session_id=$1 ORDER BY l.created_at DESC LIMIT 200',
       [game.id]
     );
     res.json({data:{
@@ -1862,7 +1862,7 @@ app.post('/api/abundance/spend', requireAuth, async (req,res) => {
       [day.id,amount]
     );
     const ledgerEntry = await client.query(
-      "INSERT INTO abundance_game_ledger(user_id,session_id,day_id,entry_type,amount,idempotency_key,description) VALUES($1,$2,$3,'spend',$4,$5,$6) RETURNING entry_type,amount::text,description,created_at",
+      "INSERT INTO abundance_game_ledger(user_id,session_id,day_id,entry_type,amount,idempotency_key,description) VALUES($1,$2,$3,'spend',$4,$5,$6) RETURNING id,entry_type,amount::text,description,created_at",
       [req.user.id,game.id,day.id,amount,idempotencyKey?('offline:'+idempotencyKey):('spend:' + crypto.randomUUID()),description]
     );
     const spent = String(updatedDay.rows[0].spent_amount);
@@ -1878,6 +1878,72 @@ app.post('/api/abundance/spend', requireAuth, async (req,res) => {
     console.error('Abundance spend:',e);
     res.status(500).json({error:'ثبت هزینه انجام نشد.'});
   } finally { client.release(); }
+});
+
+
+// Edit a purchase in the currently open day of the active abundance game.
+app.put('/api/abundance/expense/:id', requireAuth, async (req,res) => {
+  const id=String(req.params.id||'');
+  const amount=String(req.body.amount||'').trim();
+  const description=String(req.body.description||'').trim().slice(0,200);
+  if(!/^[0-9a-f-]{36}$/i.test(id)) return res.status(400).json({error:'شناسه خرید معتبر نیست.'});
+  if(!/^[0-9]{1,30}$/.test(amount)||BigInt(amount)<=0n) return res.status(400).json({error:'مبلغ خرید معتبر نیست.'});
+  if(!description) return res.status(400).json({error:'شرح خرید را وارد کنید.'});
+  const client=await pool.connect();
+  try{
+    await client.query('BEGIN');
+    const sr=await client.query("SELECT * FROM abundance_game_sessions WHERE user_id=$1 AND status='active' FOR UPDATE",[req.user.id]);
+    if(!sr.rowCount){await client.query('ROLLBACK');return res.status(409).json({error:'بازی فعالی وجود ندارد.'});}
+    const game=sr.rows[0];
+    const er=await client.query(
+      "SELECT l.*,d.day_number,d.allocated_amount::text,d.spent_amount::text,d.status AS day_status FROM abundance_game_ledger l JOIN abundance_game_days d ON d.id=l.day_id WHERE l.id=$1 AND l.user_id=$2 AND l.session_id=$3 AND l.entry_type='spend' FOR UPDATE",
+      [id,req.user.id,game.id]
+    );
+    if(!er.rowCount){await client.query('ROLLBACK');return res.status(404).json({error:'خرید پیدا نشد.'});}
+    const entry=er.rows[0];
+    if(entry.day_status!=='open'||Number(entry.day_number)!==Number(game.current_day)){await client.query('ROLLBACK');return res.status(409).json({error:'فقط خریدهای روز جاری قابل ویرایش هستند.'});}
+    const normalized=description.replace(/[\u064A]/g,'ی').replace(/[\u0643]/g,'ک').replace(/[\u200c\u200f\u202a-\u202e]/g,'').replace(/\s+/g,' ').trim().toLocaleLowerCase('fa');
+    const dup=await client.query(
+      `SELECT id FROM abundance_game_ledger WHERE day_id=$1 AND entry_type='spend' AND id<>$2
+       AND regexp_replace(replace(replace(lower(btrim(description)),'ي','ی'),'ك','ک'),'\\s+',' ','g')=$3 LIMIT 1`,
+      [entry.day_id,id,normalized]
+    );
+    if(dup.rowCount){await client.query('ROLLBACK');return res.status(409).json({error:'خرید دیگری با این نام امروز ثبت شده است.'});}
+    const spentWithoutThis=BigInt(entry.spent_amount)-BigInt(entry.amount);
+    if(BigInt(amount)>BigInt(entry.allocated_amount)-spentWithoutThis){await client.query('ROLLBACK');return res.status(400).json({error:'مبلغ جدید از بودجه باقی‌مانده بیشتر است.'});}
+    await client.query('UPDATE abundance_game_ledger SET amount=$2,description=$3 WHERE id=$1',[id,amount,description]);
+    const day=await client.query("UPDATE abundance_game_days SET spent_amount=COALESCE((SELECT SUM(amount) FROM abundance_game_ledger WHERE day_id=$1 AND entry_type='spend'),0) WHERE id=$1 RETURNING spent_amount::text,allocated_amount::text",[entry.day_id]);
+    await client.query('COMMIT');
+    const spent=day.rows[0].spent_amount, dailyBudget=day.rows[0].allocated_amount;
+    res.json({ok:true,data:{id,currentDay:Number(game.current_day),spent,dailyBudget,remaining:(BigInt(dailyBudget)-BigInt(spent)).toString(),ledger:{id,entry_type:'spend',amount,description,created_at:entry.created_at,day_number:Number(entry.day_number)}}});
+  }catch(e){await client.query('ROLLBACK');console.error('Abundance expense edit:',e);res.status(500).json({error:'ویرایش خرید انجام نشد.'});}
+  finally{client.release();}
+});
+
+// Delete a purchase in the currently open day of the active abundance game.
+app.delete('/api/abundance/expense/:id', requireAuth, async (req,res) => {
+  const id=String(req.params.id||'');
+  if(!/^[0-9a-f-]{36}$/i.test(id)) return res.status(400).json({error:'شناسه خرید معتبر نیست.'});
+  const client=await pool.connect();
+  try{
+    await client.query('BEGIN');
+    const sr=await client.query("SELECT * FROM abundance_game_sessions WHERE user_id=$1 AND status='active' FOR UPDATE",[req.user.id]);
+    if(!sr.rowCount){await client.query('ROLLBACK');return res.status(409).json({error:'بازی فعالی وجود ندارد.'});}
+    const game=sr.rows[0];
+    const er=await client.query(
+      "SELECT l.id,l.day_id,d.day_number,d.status AS day_status FROM abundance_game_ledger l JOIN abundance_game_days d ON d.id=l.day_id WHERE l.id=$1 AND l.user_id=$2 AND l.session_id=$3 AND l.entry_type='spend' FOR UPDATE",
+      [id,req.user.id,game.id]
+    );
+    if(!er.rowCount){await client.query('ROLLBACK');return res.status(404).json({error:'خرید پیدا نشد.'});}
+    const entry=er.rows[0];
+    if(entry.day_status!=='open'||Number(entry.day_number)!==Number(game.current_day)){await client.query('ROLLBACK');return res.status(409).json({error:'فقط خریدهای روز جاری قابل حذف هستند.'});}
+    await client.query('DELETE FROM abundance_game_ledger WHERE id=$1',[id]);
+    const day=await client.query("UPDATE abundance_game_days SET spent_amount=COALESCE((SELECT SUM(amount) FROM abundance_game_ledger WHERE day_id=$1 AND entry_type='spend'),0) WHERE id=$1 RETURNING spent_amount::text,allocated_amount::text",[entry.day_id]);
+    await client.query('COMMIT');
+    const spent=day.rows[0].spent_amount,dailyBudget=day.rows[0].allocated_amount;
+    res.json({ok:true,data:{currentDay:Number(game.current_day),spent,dailyBudget,remaining:(BigInt(dailyBudget)-BigInt(spent)).toString()}});
+  }catch(e){await client.query('ROLLBACK');console.error('Abundance expense delete:',e);res.status(500).json({error:'حذف خرید انجام نشد.'});}
+  finally{client.release();}
 });
 
 
