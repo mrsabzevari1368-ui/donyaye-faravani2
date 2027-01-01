@@ -2717,6 +2717,7 @@ window.faravanaTogglePassword = function(inputId, button) {
 };
 
 
+// Faravana 1.1.7: wait for authoritative server history before allowing a new run.
 let abundanceStatusReady=false;
 let abundanceStatusLoading=false;
 function setAbundanceRecoveryUI(loading,message){
