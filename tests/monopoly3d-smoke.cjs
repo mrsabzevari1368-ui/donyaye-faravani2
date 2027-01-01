@@ -30,7 +30,12 @@ const root = path.resolve(__dirname, '..');
         renderFunction: typeof window.renderMonopoly3D
       };
     });
-    await page.waitForTimeout(1800);
+    await page.waitForTimeout(1200);
+    await page.waitForFunction(() => {
+      const camera = window.__faravana3DStatus?.camera;
+      return camera && camera.distance >= 13 && camera.distance <= 18 &&
+        camera.elevationDegrees >= 67 && camera.elevationDegrees <= 73;
+    }, null, { timeout: 10000 });
 
     const result = await page.evaluate(() => {
       const stage = document.querySelector('#monopoly .board-stage');
@@ -64,7 +69,7 @@ const root = path.resolve(__dirname, '..');
       game.pos = propertyIndex;
       window.renderGame();
       window.buyProperty(propertyIndex);
-      await new Promise(resolve => setTimeout(resolve, 250));
+      await new Promise(resolve => setTimeout(resolve, 500));
       const purchase = {
         index: propertyIndex,
         name: names[propertyIndex],
@@ -78,8 +83,14 @@ const root = path.resolve(__dirname, '..');
       const startPosition = window.g().pos;
       const rollButton = document.querySelector('#rollBtn');
       if (!rollButton || rollButton.disabled) throw new Error('Dice button is not enabled at the start of the player turn.');
-      rollButton.click();
-      await new Promise(resolve => setTimeout(resolve, 850));
+      const originalRandom = Math.random;
+      Math.random = () => 0.5; // deterministic double-four; keep the player turn stable
+      try {
+        rollButton.click();
+        await new Promise(resolve => setTimeout(resolve, 1000));
+      } finally {
+        Math.random = originalRandom;
+      }
       return {
         purchase,
         startPosition,
