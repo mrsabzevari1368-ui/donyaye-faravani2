@@ -1100,8 +1100,8 @@ ty+height/zoom,
 tz+Math.cos(angle)*radius/zoom
 );
 targetLook.set(tx,ty,tz);
-camera.position.lerp(desiredCamera,.144);
-cameraLook.lerp(targetLook,.172);
+camera.position.lerp(desiredCamera,.35);
+cameraLook.lerp(targetLook,.35);
 camera.lookAt(cameraLook);
   if(window.__faravana3DStatus){
    const dx=camera.position.x-cameraLook.x;
