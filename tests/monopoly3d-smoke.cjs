@@ -35,8 +35,8 @@ const root = path.resolve(__dirname, '..');
     try {
       await page.waitForFunction(() => {
         const camera = window.__faravana3DStatus?.camera;
-        return camera && camera.distance >= 13 && camera.distance <= 18 &&
-          camera.elevationDegrees >= 67 && camera.elevationDegrees <= 73;
+        return camera && camera.distance >= 15 && camera.distance <= 16.5 &&
+          camera.elevationDegrees >= 69 && camera.elevationDegrees <= 71;
       }, null, { timeout: 10000 });
     } catch (error) {
       cameraConvergenceError = error.message;
@@ -136,8 +136,8 @@ const root = path.resolve(__dirname, '..');
         !result.pageActive || !result.stageExists || !result.active || !result.canvas ||
         !result.webgl || result.canvasWidth < 100 || result.canvasHeight < 100 ||
         result.stageWidth < 100 || result.stageHeight < 150 || result.distinctPixelSamples < 3 ||
-        !result.camera || result.camera.distance < 13 || result.camera.distance > 18 ||
-        result.camera.elevationDegrees < 67 || result.camera.elevationDegrees > 73 ||
+        !result.camera || result.camera.distance < 15 || result.camera.distance > 16.5 ||
+        result.camera.elevationDegrees < 69 || result.camera.elevationDegrees > 71 ||
         !result.camera.playerReady || !result.camera.botReady) {
       throw new Error('REAL APP 3D BOARD TEST FAILED: ' + JSON.stringify({ opened, result }));
     }
