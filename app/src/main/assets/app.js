@@ -2812,6 +2812,7 @@ function renderAbundance(){
   .join('')||'هنوز هزینه‌ای برای امروز ثبت نشده است.';
 }
 
+// Abundance 1.1.5: guard local and server balances against overspending.
 let abundanceStartInProgress=false;
 async function startAbundanceGame(){
  if(abundanceStartInProgress)return;
