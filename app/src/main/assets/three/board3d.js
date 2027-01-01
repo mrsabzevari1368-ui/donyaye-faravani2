@@ -1205,7 +1205,14 @@ function retryVisibleInit(){
       return;
      }
     }catch(error){
-     report3DError('initialize scene',error);
+     force2DFallback=true;
+     started=false;
+     if(stage)stage.classList.remove('monopoly-3d-active');
+     if(canvas)canvas.style.display='none';
+     const fallbackBoard=document.getElementById('board');
+     if(fallbackBoard)fallbackBoard.style.display='grid';
+     window.__faravana3DStatus={state:'fallback-2d',stage:'initialize-scene',error:String(error&&error.stack||error&&error.message||error)};
+     console.error('[Faravana 3D] Initialization failed; using interactive 2D board',error);
      return;
     }
    }
@@ -1230,7 +1237,10 @@ window.renderMonopoly3D=function(game,positions,names,prices,colors){
  try{
   if(!started&&!init()){
    if(!window.THREE){
-    report3DError('three.js load','کتابخانه Three.js بارگذاری نشده است');
+    force2DFallback=true;
+    const fallbackBoard=document.getElementById('board');
+    if(fallbackBoard)fallbackBoard.style.display='grid';
+    window.__faravana3DStatus={state:'fallback-2d',stage:'three-js-load',error:'کتابخانه Three.js بارگذاری نشده است'};
    }else if(!window.__faravana3DStatus||window.__faravana3DStatus.state!=='error'){
     retryVisibleInit();
    }
@@ -1256,7 +1266,6 @@ window.renderMonopoly3D=function(game,positions,names,prices,colors){
   };
  }catch(error){
   if(started){
-   const recover=()=>{};
    console.error('[Faravana 3D] Board refresh failed; keeping 2D board available',error);
   }
   force2DFallback=true;
