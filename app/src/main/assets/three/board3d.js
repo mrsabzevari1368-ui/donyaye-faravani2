@@ -1069,6 +1069,23 @@ camera.lookAt(cameraLook);
  return true;
 }
 
+window.selectMonopoly3DProperty=function(index){
+ const i=Number(index);
+ if(!Number.isInteger(i)||i<0||i>=tiles.length)return false;
+ selectedPropertyIndex=i;
+ const tile=tiles[i];
+ if(tile){
+  cameraFocus.copy(tile.group.position);
+  cameraFocus.y=.25;
+  cameraFocusActive=true;
+  cameraMode='manual';
+  cameraZoom=1.3;
+ }
+ window.__faravana3DStatus=window.__faravana3DStatus||{};
+ window.__faravana3DStatus.selectedProperty=i;
+ window.dispatchEvent(new CustomEvent('faravana-property-selected',{detail:{index:i}}));
+ return true;
+};
 window.setMonopolyCameraMode=function(mode){
 if(!['smart','overview','manual'].includes(mode))return;
 cameraMode=mode;
