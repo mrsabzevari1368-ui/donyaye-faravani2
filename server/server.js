@@ -1585,7 +1585,7 @@ async function settleAllAbundanceGames() {
   const r = await pool.query("SELECT user_id FROM abundance_game_sessions WHERE status='active'");
   for (const row of r.rows) {
     const client = await pool.connect();
-    try { await settleAbundanceSession(client, row.user_id); }
+    try { await settleAbundanceSession(client, row.user_id, true); }
     catch (e) { console.error('Abundance settlement:', e.message); }
     finally { client.release(); }
   }
