@@ -1808,6 +1808,7 @@ app.post('/api/abundance/spend', requireAuth, async (req,res) => {
   const description = String(req.body.description || 'هزینه روزانه').trim().slice(0,200);
   const localDate = req.body.localDate ? String(req.body.localDate).slice(0,10) : null;
   const idempotencyKey = req.body.idempotencyKey ? String(req.body.idempotencyKey).slice(0,100) : null;
+  const requestedSessionId = req.body.sessionId ? String(req.body.sessionId).slice(0,40) : null;
   if (localDate && !/^\d{4}-\d{2}-\d{2}$/.test(localDate))
     return res.status(400).json({error:'تاریخ هزینه آفلاین معتبر نیست.'});
   if (idempotencyKey && !/^[a-zA-Z0-9_-]{8,100}$/.test(idempotencyKey))
@@ -1831,6 +1832,10 @@ app.post('/api/abundance/spend', requireAuth, async (req,res) => {
       return res.status(409).json({error:'بازی فعالی وجود ندارد یا بازی پایان یافته است.'});
     }
     const game = sr.rows[0];
+    if (requestedSessionId && String(game.id) !== requestedSessionId) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({error:'هزینه آفلاین متعلق به بازی دیگری است و به بازی فعلی منتقل نشد.'});
+    }
     const dr = offlinePending
       ? await client.query(
           "SELECT * FROM abundance_game_days WHERE session_id=$1 AND local_date=$2 AND status='open' FOR UPDATE",
