@@ -1,7 +1,7 @@
 name: Abundance daily settlement check
 on:
   push:
-    branches: [main, fix/faravana-regression-2027-01-02, fix/faravana-day2-monopoly-turn-2027-01-02]
+    branches: [main, fix/faravana-regression-2027-01-02, fix/faravana-day2-monopoly-turn-2027-01-02, fix/abundance-state-sync-before-settlement-2027-01-02]
     paths:
       - 'server/server.js'
       - 'app/src/main/assets/app.js'
