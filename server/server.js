@@ -1808,7 +1808,7 @@ app.post('/api/abundance/spend', requireAuth, async (req,res) => {
   const description = String(req.body.description || 'هزینه روزانه').trim().slice(0,200);
   const localDate = req.body.localDate ? String(req.body.localDate).slice(0,10) : null;
   const idempotencyKey = req.body.idempotencyKey ? String(req.body.idempotencyKey).slice(0,100) : null;
-  if (localDate && !/^\\d{4}-\\d{2}-\\d{2}$/.test(localDate))
+  if (localDate && !/^\d{4}-\d{2}-\d{2}$/.test(localDate))
     return res.status(400).json({error:'تاریخ هزینه آفلاین معتبر نیست.'});
   if (idempotencyKey && !/^[a-zA-Z0-9_-]{8,100}$/.test(idempotencyKey))
     return res.status(400).json({error:'شناسه هزینه آفلاین معتبر نیست.'});
