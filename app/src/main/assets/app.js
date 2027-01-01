@@ -2806,10 +2806,13 @@ function renderAbundance(){
 
  $('abSpendList').innerHTML=(g.ledger||[])
   .filter(x=>x.entry_type==='spend'&&String(x.local_date).slice(0,10)===g.lastDay)
-  .map(x=>'<div class="entry"><span>'+
-   esc(x.description||'هزینه روزانه')+' · روز '+fa(x.day_number)+
-   '</span><b>'+moneyText(x.amount,'IRT')+'</b></div>')
-  .join('')||'هنوز هزینه‌ای برای امروز ثبت نشده است.';
+  .map(x=>{
+   const id=String(x.id||'');
+   const actions=id.startsWith('local-')
+    ?'<button type="button" onclick="editAbundanceExpense(\''+esc(id)+'\')">ویرایش</button><button type="button" onclick="deleteAbundanceExpense(\''+esc(id)+'\')">حذف</button>'
+    :'<button type="button" onclick="editAbundanceExpense(\''+esc(id)+'\')">ویرایش</button><button type="button" onclick="deleteAbundanceExpense(\''+esc(id)+'\')">حذف</button>';
+   return '<div class="entry ab-expense-entry"><span>'+esc(x.description||'هزینه روزانه')+' · روز '+fa(x.day_number)+'</span><b>'+moneyText(x.amount,'IRT')+'</b><div class="ab-expense-actions">'+actions+'</div></div>';
+  }).join('')||'هنوز هزینه‌ای برای امروز ثبت نشده است.';
 }
 
 // Abundance 1.1.5: guard local and server balances against overspending.
@@ -2892,6 +2895,52 @@ async function flushAbundancePending(){
  }
  if(!remaining.length)toast('هزینه‌های آفلاین با موفقیت همگام شدند.');
  return remaining.length===0;
+}
+async function editAbundanceExpense(id){
+ const g=getAb();if(!g||g.status!=='active')return toast('بازی فعالی وجود ندارد.');
+ const item=(g.ledger||[]).find(x=>String(x.id)===String(id));
+ if(!item)return toast('خرید پیدا نشد.');
+ const amount=prompt('مبلغ جدید خرید (تومان):',String(item.amount||''));if(amount===null)return;
+ const cleanAmount=String(amount).trim();
+ if(!/^[0-9]+$/.test(cleanAmount)||BigInt(cleanAmount)<=0n)return toast('مبلغ باید عدد صحیح مثبت باشد.');
+ const description=prompt('شرح جدید خرید:',String(item.description||''));if(description===null)return;
+ const cleanDescription=description.trim();if(!cleanDescription)return toast('شرح خرید را وارد کنید.');
+ try{
+  if(String(id).startsWith('local-')){
+   const pending=getAbundancePending();const pendingItem=pending.find(x=>x.id===id);
+   if(!pendingItem)return toast('خرید آفلاین پیدا نشد.');
+   const oldAmount=BigInt(String(item.amount||'0')),newAmount=BigInt(cleanAmount);
+   const newSpent=BigInt(String(g.spent||'0'))-oldAmount+newAmount;
+   if(newSpent>BigInt(String(g.dailyAmount||'0')))return toast('مبلغ جدید از بودجه امروز بیشتر است.');
+   pendingItem.amount=cleanAmount;pendingItem.description=cleanDescription;setAbundancePending(pending);
+   item.amount=cleanAmount;item.description=cleanDescription;g.spent=String(newSpent);
+   g.remaining=(BigInt(String(g.dailyAmount))-newSpent).toString();
+   data.abundanceGame=g;store.set('abundanceGame',g);renderAbundance();
+  }else{
+   await api('/api/abundance/expense/'+encodeURIComponent(id),{amount:cleanAmount,description:cleanDescription},'PUT');
+   await loadAbundanceStatus();
+  }
+  toast('خرید ویرایش شد.');
+ }catch(e){toast(e.message||'ویرایش خرید انجام نشد.');}
+}
+async function deleteAbundanceExpense(id){
+ const g=getAb();if(!g||g.status!=='active')return toast('بازی فعالی وجود ندارد.');
+ const item=(g.ledger||[]).find(x=>String(x.id)===String(id));if(!item)return toast('خرید پیدا نشد.');
+ if(!confirm('این خرید حذف شود؟ مبلغ آن به بودجه قابل خرج امروز برمی‌گردد.'))return;
+ try{
+  if(String(id).startsWith('local-')){
+   setAbundancePending(getAbundancePending().filter(x=>x.id!==id));
+   g.ledger=(g.ledger||[]).filter(x=>String(x.id)!==String(id));
+   const total=g.ledger.filter(x=>x.entry_type==='spend'&&String(x.local_date).slice(0,10)===g.lastDay).reduce((sum,x)=>sum+BigInt(String(x.amount||'0')),0n);
+   g.spent=String(total);g.remaining=(BigInt(String(g.dailyAmount||'0'))-total).toString();
+   const day=(g.days||[]).find(x=>Number(x.day_number)===Number(g.currentDay));if(day)day.spent_amount=String(total);
+   data.abundanceGame=g;store.set('abundanceGame',g);renderAbundance();
+  }else{
+   await api('/api/abundance/expense/'+encodeURIComponent(id),null,'DELETE');
+   await loadAbundanceStatus();
+  }
+  toast('خرید حذف شد و مبلغ به بودجه امروز برگشت.');
+ }catch(e){toast(e.message||'حذف خرید انجام نشد.');}
 }
 async function spendAbundance(){
  const g=getAb();
