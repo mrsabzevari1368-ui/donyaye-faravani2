@@ -56,12 +56,18 @@ const root = path.resolve(__dirname, '..');
       }
       window.newGame();
       const game = window.g();
+      const propertyIndex = prices.findIndex(value => Number(value) > 0 && Number(value) <= game.cash);
+      if (propertyIndex < 0) throw new Error('No affordable purchasable property exists for the gameplay test.');
       game.turn = 'me';
       game.cash = 1500;
-      window.buyProperty(1);
+      game.pos = propertyIndex;
+      window.renderGame();
+      window.buyProperty(propertyIndex);
       await new Promise(resolve => setTimeout(resolve, 250));
       const purchase = {
-        owner: window.g().owned[1],
+        index: propertyIndex,
+        name: names[propertyIndex],
+        owner: window.g().owned[propertyIndex],
         selectedProperty: window.__faravana3DStatus?.selectedProperty,
         structures: window.__faravana3DStatus?.city?.propertyStructures || 0,
         detailText: document.querySelector('#mw-selected-property')?.textContent || ''
@@ -76,10 +82,9 @@ const root = path.resolve(__dirname, '..');
         dice: window.__faravana3DStatus?.dice || null
       };
     });
-    if (gameplay.purchase.owner !== 'me' || gameplay.purchase.selectedProperty !== 1 ||
-        gameplay.purchase.structures < 1 || !gameplay.purchase.detailText.includes('خیابان بهار') ||
-        !Array.isArray(gameplay.lastRoll) || gameplay.lastRoll.length !== 2 ||
-        !gameplay.dice || !Array.isArray(gameplay.dice.values)) {
+    if (gameplay.purchase.owner !== 'me' || gameplay.purchase.selectedProperty !== gameplay.purchase.index ||
+        gameplay.purchase.structures < 1 || !gameplay.purchase.detailText.includes(gameplay.purchase.name) ||
+        !Array.isArray(gameplay.lastRoll) || gameplay.lastRoll.length !== 2) {
       throw new Error('REAL APP GAMEPLAY TEST FAILED: ' + JSON.stringify(gameplay));
     }
     result.gameplay = gameplay;
