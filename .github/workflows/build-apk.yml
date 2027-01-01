@@ -4,7 +4,7 @@ on:
   workflow_run:
     workflows: ["Monopoly 3D browser test"]
     types: [completed]
-    branches: [main, faravana-monopoly-city-board, fix/faravana-regression-2027-01-02]
+    branches: [main, faravana-monopoly-city-board, fix/faravana-regression-2027-01-02, fix/faravana-day2-monopoly-turn-2027-01-02]
   workflow_dispatch:
 
 permissions:
