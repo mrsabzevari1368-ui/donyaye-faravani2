@@ -526,7 +526,7 @@ function buildOuterCity(){
  const water=new THREE.MeshStandardMaterial({color:0x168db0,metalness:.28,roughness:.24});
  const deepWater=mat(0x075d83,.2,.34);
  // Blue harbor surrounds the land; the coast is deliberately visible on all sides.
- const sea=new THREE.Mesh(new THREE.PlaneGeometry(90,90),water);
+ const sea=new THREE.Mesh(new THREE.PlaneGeometry(25,20.5),water);
  sea.rotation.x=-Math.PI/2;sea.position.y=-.62;sea.receiveShadow=true;scene.add(sea);
  const harbor=new THREE.Mesh(new THREE.PlaneGeometry(28,22),deepWater);
  harbor.rotation.x=-Math.PI/2;harbor.position.set(0,-.57,0);scene.add(harbor);
