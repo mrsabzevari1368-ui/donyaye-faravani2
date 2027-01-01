@@ -1909,6 +1909,15 @@ function setupMonopolyWorldUI(){
    selectedInfo.textContent=names[index]+' · '+ownerText+' · قیمت '+gameMoney(prices[index]);
   });
  }
+ const rollControl=document.getElementById('rollBtn');
+ if(rollControl&&!rollControl.dataset.faravanaBound){
+  rollControl.removeAttribute('onclick');
+  rollControl.dataset.faravanaBound='1';
+  rollControl.addEventListener('click',function(event){
+   event.preventDefault();
+   if(typeof rollDice==='function')rollDice();
+  },{passive:false});
+ }
  monopolyWorldReady=true;
 }
 function showMonopolyPanel(name,button){document.querySelectorAll('#monopoly .mw-panel').forEach(el=>el.classList.toggle('active',el.id==='mw-'+name));document.querySelectorAll('#monopoly .mw-nav button').forEach(el=>el.classList.toggle('active',el===button));}
