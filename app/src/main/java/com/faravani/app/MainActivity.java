@@ -152,6 +152,11 @@ public class MainActivity extends Activity {
         getWindow().setNavigationBarColor(android.graphics.Color.rgb(6, 75, 56));
 
         webView = new WebView(this);
+        // Keep WebView on Android's hardware-accelerated rendering path for WebGL.
+        webView.setLayerType(android.view.View.LAYER_TYPE_HARDWARE, null);
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            webView.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, true);
+        }
         setContentView(webView);
 
         WebViewAssetLoader loader = new WebViewAssetLoader.Builder()
