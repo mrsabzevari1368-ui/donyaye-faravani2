@@ -1,4 +1,5 @@
 name: Monopoly 3D browser test
+# Release verification trigger for the current app version.
 on:
   push:
     branches: [main, faravana-monopoly-city-board]
