@@ -2815,6 +2815,7 @@ function renderAbundance(){
   }).join('')||'هنوز هزینه‌ای برای امروز ثبت نشده است.';
 }
 
+// Faravana 1.1.6: allow safe edit/delete of today's recorded expenses.
 // Abundance 1.1.5: guard local and server balances against overspending.
 let abundanceStartInProgress=false;
 async function startAbundanceGame(){
