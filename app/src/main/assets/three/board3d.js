@@ -2,7 +2,7 @@
 'use strict';
 
 let scene,camera,renderer,stage,canvas,player,bot;
-let tiles=[],buildings=[],angle=.72,drag=null,started=false;
+let tiles=[],buildings=[],propertyLots=[],propertyStructures=[],angle=.72,drag=null,started=false;
 let boardResizeObserver=null;
 let boardResizeHandler=null;
 let boardResizeFn=null;
@@ -572,6 +572,32 @@ function routePoint(index){
  return {x:4.92*Math.cos(a),z:4.48*Math.sin(a),angle:a};
 }
 
+function makeCityProperty(index,level){
+ const route=routePoint(index);
+ const x=route.x*.70,z=route.z*.70;
+ const group=new THREE.Group();
+ const base=mat(0xd9b45f,.58,.28);
+ const wall=mat(level>=3?0xd8e5dc:level===2?0xd6c79f:0xe8dfc8,.22,.38);
+ const glass=new THREE.MeshStandardMaterial({color:0xffd89a,emissive:0x8d4d19,emissiveIntensity:.35,metalness:.22,roughness:.25});
+ addBox(group,.53,.07,.53,0,.035,0,base);
+ const floors=Math.max(1,Math.min(5,level+1));
+ const h=.34+floors*.24;
+ addBox(group,.43,h,.43,0,.07+h/2,0,wall);
+ for(let n=0;n<floors;n++){
+  const y=.15+n*.24;
+  addBox(group,.34,.105,.025,0,y,.224,glass);
+  addBox(group,.025,.105,.34,.224,y,0,glass);
+  addBox(group,.46,.025,.46,0,.12+n*.24,0,base);
+ }
+ const roof=new THREE.Mesh(new THREE.ConeGeometry(.31,.22,4),mat(level>=3?0x176b4b:0x8b4935,.25,.38));
+ roof.position.y=.16+h+.10;roof.rotation.y=Math.PI/4;roof.castShadow=true;group.add(roof);
+ group.position.set(x,.30,z);
+ group.rotation.y=route.angle+Math.PI/4;
+ group.userData.propertyIndex=index;
+ scene.add(group);
+ return group;
+}
+
 function buildBoard(){
  const floor=new THREE.Mesh(
   new THREE.PlaneGeometry(200,200),
@@ -645,6 +671,18 @@ function buildBoard(){
  scene.add(routeEdge);
 
  buildCity();
+ // Every purchasable route position has a visible city parcel on the central district.
+ propertyLots=[];
+ propertyStructures=[];
+ for(let i=0;i<40;i++){
+  const p=routePoint(i),x=p.x*.70,z=p.z*.70;
+  const lot=new THREE.Mesh(new THREE.CylinderGeometry(.29,.31,.045,6),mat(0x9a8a60,.2,.75));
+  lot.position.set(x,.285,z);lot.rotation.y=p.angle;lot.receiveShadow=true;scene.add(lot);
+  const marker=new THREE.Mesh(new THREE.BoxGeometry(.12,.035,.12),mat(0x2a7955,.1,.7));
+  marker.position.set(x,.33,z);marker.rotation.y=p.angle;scene.add(marker);
+  propertyLots.push({lot,marker});
+  propertyStructures.push(null);
+ }
  buildDice();
   const plaque=addBox(scene,3.15,.10,1.05,0,.34,-.72,mat(0x123e30,.55,.3));
  plaque.receiveShadow=true;
@@ -695,6 +733,8 @@ lastGame=game;lastPositions=positions;lastNames=names;lastPrices=prices;lastColo
 if(!scene)return;
 
  clearBuildings();
+ propertyStructures.forEach(b=>{if(b&&b.parent)b.parent.remove(b);});
+ propertyStructures=propertyStructures.map(()=>null);
 
  for(let i=0;i<tiles.length;i++){
   const t=tiles[i];
@@ -711,6 +751,15 @@ if(!scene)return;
   if(oldLabelMap)oldLabelMap.dispose();
   t.label.material.needsUpdate=true;
 
+  if(prices[i]&&owner){
+   const level=Math.max(0,Math.min(4,Number(game.houses&&game.houses[i]||0)));
+   const structure=makeCityProperty(i,level);
+   propertyStructures[i]=structure;
+   const lot=propertyLots[i];
+   if(lot){lot.marker.material.color.set(owner==='me'?0x24b887:0xe6a14c);}
+  }else if(propertyLots[i]){
+   propertyLots[i].marker.material.color.set(0x2a7955);
+  }
   const count=Math.min(4,Number(game.houses&&game.houses[i]||0));
   const houseSpots=[
    [-.22,-.22],
