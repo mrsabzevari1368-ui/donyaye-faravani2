@@ -524,6 +524,11 @@ window.rollMonopoly3DDice=function(first,second){
  return true;
 };
 
+function routePoint(index){
+ const a=-Math.PI/2+(index/40)*Math.PI*2;
+ return {x:4.92*Math.cos(a),z:4.48*Math.sin(a),angle:a};
+}
+
 function buildBoard(){
  const floor=new THREE.Mesh(
   new THREE.PlaneGeometry(200,200),
@@ -543,6 +548,25 @@ function buildBoard(){
 
  const inner=addBox(scene,7.95,.025,7.95,0,.235,0,mat(0x0a6749,.15,.55));
  inner.receiveShadow=true;
+
+ // A continuous emerald boulevard guides the property route around the city.
+ const boulevard=new THREE.Mesh(
+  new THREE.TorusGeometry(4.67,.34,14,120),
+  mat(0x164c3a,.22,.72)
+ );
+ boulevard.scale.set(1.05,.96,1);
+ boulevard.rotation.x=Math.PI/2;
+ boulevard.position.y=.245;
+ boulevard.receiveShadow=true;
+ scene.add(boulevard);
+ const routeEdge=new THREE.Mesh(
+  new THREE.TorusGeometry(4.67,.035,8,120),
+  mat(GOLD,.72,.25)
+ );
+ routeEdge.scale.set(1.05,.96,1);
+ routeEdge.rotation.x=Math.PI/2;
+ routeEdge.position.y=.29;
+ scene.add(routeEdge);
 
  buildCity();
  buildDice();
@@ -569,7 +593,9 @@ function buildBoard(){
   const label=textSprite('',{width:.98,height:.49,fontSize:132,plaque:true});
   label.position.set(0,.17,.07);
   group.add(label);
-  group.position.set((c-5)*.95,.25,(r-5)*.95);
+  const route=routePoint(i);
+  group.position.set(route.x,.31,route.z);
+  group.rotation.y=route.angle+Math.PI/2;
   scene.add(group);
   tiles.push({group,tile,trim,label,buildings:[]});
  }
@@ -627,9 +653,10 @@ if(!scene)return;
  }
 
  function place(token,index,offset){
-  const p=positions[index]||[10,10];
+  const route=routePoint(((Number(index)||0)%40+40)%40);
+  const nx=Math.cos(route.angle),nz=Math.sin(route.angle);
   token.userData.targetPosition=new THREE.Vector3(
-    (p[1]-5)*.95+offset,.39,(p[0]-5)*.95
+    route.x+nx*offset,.45,route.z+nz*offset
   );
  }
  place(player,game.pos||0,-.18);
@@ -657,8 +684,8 @@ function init(){
  if(!stage||!window.THREE)return false;
  // Give Android WebView a measurable stage before checking its dimensions.
  stage.style.position='relative';
- stage.style.height='490px';
- stage.style.minHeight='340px';
+ stage.style.height='520px';
+ stage.style.minHeight='380px';
  stage.style.overflow='hidden';
  const stageRect=stage.getBoundingClientRect();
  const stageWidth=Math.max(stage.clientWidth,Math.round(stageRect.width));
@@ -875,7 +902,7 @@ cameraZoom=Math.max(.65,Math.min(2,cameraZoom+(e.deltaY<0?.12:-.12)));
   if(now>=diceHideAt)diceRig.visible=false;
   if(window.__faravana3DStatus)window.__faravana3DStatus.dice={visible:diceRig.visible,settled:diceSettled,values:diceSpinValues.slice()};
  }
- let tx=0,tz=0,ty=.1,radius=22,height=22,zoom=cameraZoom;
+ let tx=0,tz=0,ty=.1,radius=14.5,height=14.2,zoom=cameraZoom;
 if(cameraMode==='smart'){
 const focus=activeToken==='bot'?bot:player;
 if(focus){
