@@ -1640,7 +1640,7 @@ app.post('/api/abundance/start', requireAuth, async (req, res) => {
 app.get('/api/abundance/status', requireAuth, async (req,res) => {
   const client = await pool.connect();
   try {
-    await settleAbundanceSession(client,req.user.id);
+    await settleAbundanceSession(client,req.user.id,true);
     const sr = await pool.query(
       'SELECT * FROM abundance_game_sessions WHERE user_id=$1 ORDER BY created_at DESC LIMIT 1',
       [req.user.id]
@@ -1677,7 +1677,7 @@ app.post('/api/abundance/cancel', requireAuth, async (req,res) => {
   let inTransaction = false;
   try {
     // ابتدا تسویه روزانه؛ لغو نباید مانع ثبت شکست قطعی شود.
-    await settleAbundanceSession(client, req.user.id);
+    await settleAbundanceSession(client, req.user.id, true);
     await client.query('BEGIN');
     inTransaction = true;
 
@@ -1724,7 +1724,7 @@ app.post('/api/abundance/cancel', requireAuth, async (req,res) => {
 app.get('/api/abundance/history', requireAuth, async (req,res) => {
   const client = await pool.connect();
   try {
-    await settleAbundanceSession(client,req.user.id);
+    await settleAbundanceSession(client,req.user.id,true);
     const statsResult = await pool.query(
       `SELECT COUNT(*) AS total,
         COUNT(*) FILTER (WHERE status='completed') AS completed,
@@ -1775,7 +1775,7 @@ app.post('/api/abundance/spend', requireAuth, async (req,res) => {
 
   const client = await pool.connect();
   try {
-    await settleAbundanceSession(client,req.user.id);
+    await settleAbundanceSession(client,req.user.id,true);
     await client.query('BEGIN');
     const sr = await client.query(
       "SELECT * FROM abundance_game_sessions WHERE user_id=$1 AND status='active' FOR UPDATE",
