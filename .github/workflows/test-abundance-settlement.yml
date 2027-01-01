@@ -1,7 +1,7 @@
 name: Abundance daily settlement check
 on:
   push:
-    branches: [main]
+    branches: [main, fix/faravana-regression-2027-01-02]
     paths:
       - 'server/server.js'
       - 'tests/abundance-settlement-smoke.cjs'
