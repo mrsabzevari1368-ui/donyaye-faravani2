@@ -177,11 +177,11 @@ async function run() {
   assert.equal(String(deferredDay.state.days.find(day => Number(day.day_number) === 2).allocated_amount), '200');
 
   const spendRouteStart = serverSource.indexOf("app.post('/api/abundance/spend'");
-  const spendRouteEnd = serverSource.indexOf('\\n\\n// Edit a purchase', spendRouteStart);
+  const spendRouteEnd = serverSource.indexOf('\n\n// Edit a purchase', spendRouteStart);
   const spendRoute = serverSource.slice(spendRouteStart, spendRouteEnd > spendRouteStart ? spendRouteEnd : spendRouteStart + 9000);
   assert.ok(spendRoute.includes('const offlinePending = Boolean(idempotencyKey && localDate);'));
   assert.ok(spendRoute.includes('if (!offlinePending) await settleAbundanceSession(client,req.user.id,true);'));
-  assert.ok(spendRoute.includes('local_date=$2 AND status=\\'open\\''));
+  assert.ok(spendRoute.includes("local_date=$2 AND status='open'"));
   assert.ok(serverSource.includes('settleAbundanceSession(client, row.user_id, true, true)'),
     'The background scheduler must defer incomplete-day failure');
 
