@@ -13,8 +13,8 @@ android {
         applicationId 'com.faravani.app'
         minSdk 23
         targetSdk 35
-        versionCode 41
-        versionName '1.11.1'
+        versionCode 40
+        versionName '1.11.13'
     }
 
     signingConfigs {
