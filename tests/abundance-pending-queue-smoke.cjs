@@ -5,6 +5,24 @@ const assert = require('assert');
 
 const appPath = path.join(__dirname, '..', 'app', 'src', 'main', 'assets', 'app.js');
 const source = fs.readFileSync(appPath, 'utf8');
+const serverPath = path.join(__dirname, '..', 'server', 'server.js');
+const serverSource = fs.readFileSync(serverPath, 'utf8');
+const stateRouteStart = serverSource.indexOf("app.get('/api/user/state'");
+const stateRouteEnd = serverSource.indexOf("app.put('/api/user/state'", stateRouteStart);
+assert(stateRouteStart >= 0 && stateRouteEnd > stateRouteStart, 'Could not locate user-state GET route');
+const stateRoute = serverSource.slice(stateRouteStart, stateRouteEnd);
+assert(
+  stateRoute.includes('settleAbundanceSession(client, req.user.id, true, true)'),
+  'User-state GET must defer incomplete-day settlement until the app syncs queued offline purchases'
+);
+const statusRouteStart = serverSource.indexOf("app.get('/api/abundance/status'");
+const statusRouteEnd = serverSource.indexOf("app.post('/api/abundance/cancel'", statusRouteStart);
+assert(statusRouteStart >= 0 && statusRouteEnd > statusRouteStart, 'Could not locate abundance status route');
+const statusRoute = serverSource.slice(statusRouteStart, statusRouteEnd);
+assert(
+  statusRoute.includes('settleAbundanceSession(client,req.user.id,true)'),
+  'Abundance status must perform final settlement after pending purchases have been flushed'
+);
 const start = source.indexOf('async function flushAbundancePending(){');
 const end = source.indexOf('\nasync function editAbundanceExpense', start);
 assert(start >= 0 && end > start, 'Could not locate production pending-sync function');
