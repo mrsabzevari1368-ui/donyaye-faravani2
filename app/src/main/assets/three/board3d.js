@@ -2,7 +2,7 @@
 'use strict';
 
 let scene,camera,renderer,stage,canvas,player,bot;
-let tiles=[],buildings=[],propertyLots=[],propertyStructures=[],angle=.72,drag=null,started=false;
+let tiles=[],buildings=[],propertyLots=[],propertyStructures=[],angle=.72,drag=null,started=false,selectedPropertyIndex=null;
 let boardResizeObserver=null;
 let boardResizeHandler=null;
 let boardResizeFn=null;
@@ -520,40 +520,75 @@ function buildCity(){
 
 
 function buildOuterCity(){
-  // Extend the city beyond the circular game island so the whole play area
-  // reads as one continuous urban environment, not an isolated central diorama.
-  const road=mat(0x173d32,.12,.8);
-  const line=mat(0xd9b45f,.55,.3);
-  addBox(scene,18.2,.045,.72,0,.02,0,road);
-  addBox(scene,.72,.045,18.2,0,.025,0,road);
-  for(let i=-8;i<=8;i+=.8){
-    addBox(scene,.22,.012,.025,i,.052,0,line);
-    addBox(scene,.025,.012,.22,0,.055,i,line);
-  }
-
-  const blocks=[
-    [-7.2,-6.5,.95,.88,1.55,0xd8e3d7],[-5.6,-7.2,.9,.95,1.12,0xe6d6ad],
-    [-3.7,-7.1,.88,.9,1.78,0xc3d8ce],[-1.8,-7.4,.92,.88,1.28,0xe8dfc8],
-    [1.8,-7.4,.92,.88,1.62,0xe4c98f],[3.8,-7.1,.88,.9,1.15,0xd7e3d6],
-    [5.7,-7.2,.92,.9,1.85,0xc5d9c9],[7.25,-6.35,.95,.88,1.34,0xe8dfc8],
-    [-7.3,-4.4,.92,.9,1.22,0xe5d2a7],[7.3,-4.35,.92,.9,1.72,0xd6e2d4],
-    [-7.35,-2.2,.92,.9,1.8,0xe4c98f],[7.35,-2.1,.92,.9,1.26,0xc5d9c9],
-    [-7.35,2.15,.92,.9,1.38,0xd7e3d6],[7.35,2.2,.92,.9,1.82,0xe8dfc8],
-    [-7.3,4.35,.92,.9,1.68,0xc2d9ca],[7.3,4.4,.92,.9,1.2,0xe6d6ad],
-    [-7.2,6.4,.95,.88,1.35,0xe8dfc8],[-5.6,7.2,.9,.95,1.8,0xc5d9c9],
-    [-3.7,7.1,.88,.9,1.22,0xe5d2a7],[-1.8,7.4,.92,.88,1.7,0xd7e3d6],
-    [1.8,7.4,.92,.88,1.25,0xe6d6ad],[3.8,7.1,.88,.9,1.82,0xc2d9ca],
-    [5.7,7.2,.92,.9,1.32,0xe8dfc8],[7.2,6.4,.95,.88,1.62,0xd6e2d4]
-  ];
-  blocks.forEach(v=>cityBuilding(...v));
-  [
-    [-8.1,-5.5],[-8.1,0],[-8.1,5.5],[8.1,-5.5],[8.1,0],[8.1,5.5],
-    [-5.1,-8.0],[0,-8.0],[5.1,-8.0],[-5.1,8.0],[0,8.0],[5.1,8.0]
-  ].forEach(v=>cityTree(v[0],v[1]));
-  [[-6.3,-5.9,.4],[6.3,-5.9,-.4],[-6.3,5.9,Math.PI-.4],[6.3,5.9,Math.PI+.4]]
-    .forEach(v=>cityLamp(v[0],v[1],v[2]));
+ // Waterfront districts: an original, colorful coastal city around the playable boulevard.
+ const asphalt=mat(0x45545a,.12,.86),roadLine=mat(0xf4d98d,.2,.65);
+ const sidewalk=mat(0xd8c9a7,.05,.88),sand=mat(0xd8bd83,.02,.95);
+ const water=new THREE.MeshStandardMaterial({color:0x168db0,metalness:.28,roughness:.24});
+ const deepWater=mat(0x075d83,.2,.34);
+ // Blue harbor surrounds the land; the coast is deliberately visible on all sides.
+ const sea=new THREE.Mesh(new THREE.PlaneGeometry(90,90),water);
+ sea.rotation.x=-Math.PI/2;sea.position.y=-.62;sea.receiveShadow=true;scene.add(sea);
+ const harbor=new THREE.Mesh(new THREE.PlaneGeometry(28,22),deepWater);
+ harbor.rotation.x=-Math.PI/2;harbor.position.set(0,-.57,0);scene.add(harbor);
+ const land=new THREE.Mesh(new THREE.BoxGeometry(20.2,.58,15.2),mat(0xd4c39b,.02,.95));
+ land.position.set(0,-.12,0);land.castShadow=true;land.receiveShadow=true;scene.add(land);
+ const grass=new THREE.Mesh(new THREE.BoxGeometry(19.7,.12,14.7),mat(0x7b9b65,.02,.96));
+ grass.position.set(0,.22,0);grass.receiveShadow=true;scene.add(grass);
+ // Sandy promenade and layered stone seawall.
+ const promenade=mat(0xe8d9b8,.05,.8),wall=mat(0x9b9b8a,.18,.8),cap=mat(0xf0dfb7,.2,.55);
+ addBox(scene,20.1,.24,.42,0,.28,-7.42,promenade);
+ addBox(scene,20.1,.24,.42,0,.28,7.42,promenade);
+ addBox(scene,.42,.24,14.8,-9.92,.28,0,promenade);
+ addBox(scene,.42,.24,14.8,9.92,.28,0,promenade);
+ addBox(scene,20.25,.52,.22,0,-.25,-7.62,wall);
+ addBox(scene,20.25,.52,.22,0,-.25,7.62,wall);
+ addBox(scene,.22,.52,15.1,-10.05,-.25,0,wall);
+ addBox(scene,.22,.52,15.1,10.05,-.25,0,wall);
+ addBox(scene,20.3,.07,.28,0,.42,-7.62,cap);
+ addBox(scene,20.3,.07,.28,0,.42,7.62,cap);
+ addBox(scene,.28,.07,15.1,-10.05,.42,0,cap);
+ addBox(scene,.28,.07,15.1,10.05,.42,0,cap);
+ // Waterfront boulevard and cross streets connect every district.
+ addBox(scene,18.8,.07,.92,0,.34,0,asphalt);
+ addBox(scene,.92,.07,13.6,0,.35,0,asphalt);
+ addBox(scene,17.6,.055,.66,0,.34,-3.35,asphalt);
+ addBox(scene,17.6,.055,.66,0,.34,3.35,asphalt);
+ addBox(scene,.66,.055,12.5,-4.35,.34,0,asphalt);
+ addBox(scene,.66,.055,12.5,4.35,.34,0,asphalt);
+ for(let x=-8.5;x<=8.5;x+=1.15){
+  addBox(scene,.42,.018,.035,x,.395,0,roadLine);
+  addBox(scene,.035,.018,.30,x,.395,-3.35,roadLine);
+  addBox(scene,.035,.018,.30,x,.395,3.35,roadLine);
+ }
+ // Distinct colorful low-rise blocks with varied rooflines around the city core.
+ const blocks=[
+  [-7.1,-5.15,1.05,.92,1.38,0xe6a66e],[-5.25,-5.12,1.15,.95,1.05,0xe8d5a5],
+  [-2.8,-5.05,1.18,.92,1.52,0x9fc8bd],[2.8,-5.05,1.12,.92,1.24,0xe7b4a0],
+  [5.2,-5.12,1.15,.95,1.58,0xb5c8e0],[7.15,-5.12,1.05,.92,1.12,0xe4d19e],
+  [-7.15,5.12,1.05,.92,1.2,0xb9d2a7],[-5.1,5.12,1.18,.95,1.62,0xe6ad88],
+  [-2.8,5.05,1.12,.92,1.08,0xd5c4e6],[2.8,5.05,1.12,.92,1.5,0xe9d49e],
+  [5.15,5.12,1.18,.95,1.16,0x9dc8d4],[7.1,5.12,1.05,.92,1.48,0xe8b7a0],
+  [-8.65,-2.05,.9,1.0,1.25,0xe5d6b0],[8.65,-2.05,.9,1.0,1.38,0xa8c9b7],
+  [-8.65,2.05,.9,1.0,1.48,0xd7b6a0],[8.65,2.05,.9,1.0,1.12,0xb6c5df]
+ ];
+ blocks.forEach(v=>cityBuilding(...v));
+ // Small waterfront park islands, palms/trees, street furniture and harbor lamps.
+ [[-6.1,-3.25],[6.1,-3.25],[-6.1,3.25],[6.1,3.25],[-1.4,-6.45],[1.4,6.45]].forEach(([x,z])=>cityTree(x,z));
+ [[-8.95,-6.7,0],[8.95,-6.7,Math.PI],[-8.95,6.7,0],[8.95,6.7,Math.PI],[-9.4,0,Math.PI/2],[9.4,0,-Math.PI/2]].forEach(v=>cityLamp(...v));
+ cityBench(-6.8,-3.2,.2);cityBench(6.8,3.2,Math.PI+.2);
+ parkPatch(-6.15,0,.25);parkPatch(6.15,0,-.25);
+ // Harbor piers and moored boats make the coastal edge readable from the game camera.
+ const pier=mat(0x9a7046,.1,.75),boat=mat(0xf0e5c9,.2,.4),sail=mat(0xe5bd62,.3,.4);
+ [-1,1].forEach(side=>{
+  const x=side*8.2;
+  addBox(scene,1.1,.12,2.25,x,.05,side*8.25,pier);
+  addBox(scene,.52,.24,1.1,x,.2,side*8.9,boat);
+  const mast=new THREE.Mesh(new THREE.CylinderGeometry(.025,.035,.75,8),sail);
+  mast.position.set(x,.68,side*8.9);scene.add(mast);
+  const sailMesh=new THREE.Mesh(new THREE.ConeGeometry(.30,.62,3),sail);
+  sailMesh.position.set(x+.16,.67,side*8.9);sailMesh.rotation.z=-.35;scene.add(sailMesh);
+ });
 }
-
 
 function makeDie(){
  const group=new THREE.Group();
@@ -604,13 +639,17 @@ window.rollMonopoly3DDice=function(first,second){
 };
 
 function routePoint(index){
- const a=-Math.PI/2+(index/40)*Math.PI*2;
- return {x:4.92*Math.cos(a),z:4.48*Math.sin(a),angle:a};
+ const i=((Number(index)||0)%40+40)%40;
+ const step=i%10;
+ if(i<10)return {x:7.55-step*1.68,z:-5.65,angle:-Math.PI/2};
+ if(i<20)return {x:-8.05,z:-4.85+step*1.08,angle:Math.PI};
+ if(i<30)return {x:-7.55+step*1.68,z:5.65,angle:Math.PI/2};
+ return {x:8.05,z:4.85-step*1.08,angle:0};
 }
 
 function makeCityProperty(index,level){
  const route=routePoint(index);
- const x=route.x*.70,z=route.z*.70;
+ const x=route.x*.78,z=route.z*.78;
  const group=new THREE.Group();
  const base=mat(0xd9b45f,.58,.28);
  const wall=mat(level>=3?0xd8e5dc:level===2?0xd6c79f:0xe8dfc8,.22,.38);
@@ -635,123 +674,40 @@ function makeCityProperty(index,level){
 }
 
 function buildBoard(){
- const floor=new THREE.Mesh(
-  new THREE.PlaneGeometry(200,200),
-  mat(0x092f25,.05,.95)
- );
- floor.rotation.x=-Math.PI/2;
- floor.position.y=-.55;
- floor.receiveShadow=true;
- scene.add(floor);
-
- // Circular landscaped island replaces the old square display platform.
- const islandBase=new THREE.Mesh(
-  new THREE.CylinderGeometry(6.02,6.18,.48,96),
-  mat(0x073e2e,.35,.38)
- );
- islandBase.position.set(0,-.17,0);
- islandBase.castShadow=true;
- islandBase.receiveShadow=true;
- scene.add(islandBase);
-
- const islandGold=new THREE.Mesh(
-  new THREE.TorusGeometry(5.98,.075,12,128),
-  mat(GOLD,.78,.22)
- );
- islandGold.rotation.x=Math.PI/2;
- islandGold.position.y=-.405;
- scene.add(islandGold);
-
- const islandTop=new THREE.Mesh(
-  new THREE.CylinderGeometry(5.88,5.88,.10,96),
-  mat(0x0b6b4a,.3,.4)
- );
- islandTop.position.y=.08;
- islandTop.receiveShadow=true;
- scene.add(islandTop);
-
- // Round central plaza blends the boulevard and city blocks into one scene.
- const center=new THREE.Mesh(
-  new THREE.CylinderGeometry(4.08,4.08,.10,96),
-  mat(GREEN,.25,.4)
- );
- center.position.y=.17;
- center.receiveShadow=true;
- scene.add(center);
-
- const inner=new THREE.Mesh(
-  new THREE.CylinderGeometry(3.86,3.86,.025,96),
-  mat(0x0a6749,.15,.55)
- );
- inner.position.y=.235;
- inner.receiveShadow=true;
- scene.add(inner);
-
- // A continuous emerald boulevard guides the property route around the city.
- const boulevard=new THREE.Mesh(
-  new THREE.TorusGeometry(4.67,.34,14,120),
-  mat(0x164c3a,.22,.72)
- );
- boulevard.scale.set(1.05,.96,1);
- boulevard.rotation.x=Math.PI/2;
- boulevard.position.y=.245;
- boulevard.receiveShadow=true;
- scene.add(boulevard);
- const routeEdge=new THREE.Mesh(
-  new THREE.TorusGeometry(4.67,.035,8,120),
-  mat(GOLD,.72,.25)
- );
- routeEdge.scale.set(1.05,.96,1);
- routeEdge.rotation.x=Math.PI/2;
- routeEdge.position.y=.29;
- scene.add(routeEdge);
-
+ const floor=new THREE.Mesh(new THREE.PlaneGeometry(200,200),mat(0x07546c,.05,.9));
+ floor.rotation.x=-Math.PI/2;floor.position.y=-.72;scene.add(floor);
+ // The rectangular city island replaces the isolated green circular disc.
+ const base=new THREE.Mesh(new THREE.BoxGeometry(19.6,.5,14.6),mat(0x806f57,.12,.85));
+ base.position.y=-.18;base.castShadow=true;base.receiveShadow=true;scene.add(base);
+ const top=new THREE.Mesh(new THREE.BoxGeometry(19.25,.13,14.25),mat(0x8aa56d,.02,.95));
+ top.position.y=.12;top.receiveShadow=true;scene.add(top);
+ buildOuterCity();
  buildCity();
- // Every purchasable route position has a visible city parcel on the central district.
- propertyLots=[];
- propertyStructures=[];
+ // Forty properties form a walkable city boulevard around the districts.
+ propertyLots=[];propertyStructures=[];
+ const lotMat=mat(0xbba77c,.08,.8),markerMat=mat(0x2a7955,.1,.7);
  for(let i=0;i<40;i++){
-  const p=routePoint(i),x=p.x*.70,z=p.z*.70;
-  const lot=new THREE.Mesh(new THREE.CylinderGeometry(.29,.31,.045,6),mat(0x9a8a60,.2,.75));
-  lot.position.set(x,.285,z);lot.rotation.y=p.angle;lot.receiveShadow=true;scene.add(lot);
-  const marker=new THREE.Mesh(new THREE.BoxGeometry(.12,.035,.12),mat(0x2a7955,.1,.7));
-  marker.position.set(x,.33,z);marker.rotation.y=p.angle;scene.add(marker);
-  propertyLots.push({lot,marker});
-  propertyStructures.push(null);
+  const p=routePoint(i),x=p.x*.78,z=p.z*.78;
+  const lot=new THREE.Mesh(new THREE.BoxGeometry(.58,.055,.58),lotMat);
+  lot.position.set(x,.30,z);lot.rotation.y=p.angle;lot.receiveShadow=true;scene.add(lot);
+  const marker=new THREE.Mesh(new THREE.BoxGeometry(.16,.04,.16),markerMat);
+  marker.position.set(x,.35,z);marker.rotation.y=p.angle;scene.add(marker);
+  propertyLots.push({lot,marker});propertyStructures.push(null);
  }
  buildDice();
-  const plaque=addBox(scene,3.15,.10,1.05,0,.34,-.72,mat(0x123e30,.55,.3));
- plaque.receiveShadow=true;
-
- const logo=textSprite('فراوانا',{color:'#f9e3a5',font:'bold 58px sans-serif',width:3.0,height:.72});
- logo.position.set(0,.48,-.82);
- scene.add(logo);
-
- const sub=textSprite('بازی خرید و توسعه املاک',{color:'#e4d3a6',font:'bold 22px sans-serif',width:2.8,height:.30});
- sub.position.set(0,.49,-.38);
- scene.add(sub);
-
- [[-4.1,-4.1],[4.1,-4.1],[-4.1,4.1],[4.1,4.1]].forEach(p=>addPillar(p[0],p[1]));
-
  const positions=window.boardPositions3D||(()=>{let a=[];for(let c=10;c>=0;c--)a.push([10,c]);for(let r=9;r>=0;r--)a.push([r,0]);for(let c=1;c<=10;c++)a.push([0,c]);for(let r=1;r<=9;r++)a.push([r,10]);return a})();
  for(let i=0;i<40;i++){
-  const pos=positions[i]||[0,0];
-  const r=pos[0],c=pos[1];
   const group=new THREE.Group();
   const tile=addBox(group,.88,.22,.88,0,0,0,mat(CREAM,.12,.48));
   const trim=addBox(group,.82,.055,.16,0,.13,-.31,mat(GOLD,.5,.3));
   const label=textSprite('',{width:.98,height:.49,fontSize:132,plaque:true});
-  label.position.set(0,.17,.07);
-  group.add(label);
+  label.position.set(0,.17,.07);group.add(label);
   const route=routePoint(i);
   group.position.set(route.x,.31,route.z);
   group.rotation.y=route.angle+Math.PI/2;
-  scene.add(group);
-  tiles.push({group,tile,trim,label,buildings:[]});
+  scene.add(group);tiles.push({group,tile,trim,label,buildings:[]});
  }
- player=makeToken(0x26d6a0);
- bot=makeToken(0xf0a34a);
- scene.add(player,bot);
+ player=makeToken(0x26d6a0);bot=makeToken(0xf0a34a);scene.add(player,bot);
 }
 
 function clearBuildings(){
@@ -878,7 +834,7 @@ function init(){
  camera=new THREE.PerspectiveCamera(48,1,.1,220);
 cameraLook=new THREE.Vector3(0,.1,0);
 cameraFocus=new THREE.Vector3(0,.25,0);
-camera.position.set(14,13,15);
+camera.position.set(20,17,20);
 camera.lookAt(0,0,0);
 
  try{
@@ -979,11 +935,18 @@ const ray=new THREE.Raycaster();
 ray.setFromCamera(mouse,camera);
 const hit=ray.intersectObjects(tiles.map(t=>t.tile),false)[0];
 if(hit){
-cameraFocus.copy(hit.object.parent.position);
-cameraFocus.y=.25;
-cameraFocusActive=true;
-cameraMode='manual';
-cameraZoom=1.3;
+ const selected=tiles.findIndex(t=>t.tile===hit.object);
+ if(selected>=0){
+  selectedPropertyIndex=selected;
+  cameraFocus.copy(hit.object.parent.position);
+  cameraFocus.y=.25;
+  cameraFocusActive=true;
+  cameraMode='manual';
+  cameraZoom=1.3;
+  window.__faravana3DStatus=window.__faravana3DStatus||{};
+  window.__faravana3DStatus.selectedProperty=selected;
+  window.dispatchEvent(new CustomEvent('faravana-property-selected',{detail:{index:selected}}));
+ }
 }
 }
 drag=null;
@@ -1063,15 +1026,15 @@ cameraZoom=Math.max(.65,Math.min(2,cameraZoom+(e.deltaY<0?.12:-.12)));
   if(now>=diceHideAt)diceRig.visible=false;
   if(window.__faravana3DStatus)window.__faravana3DStatus.dice={visible:diceRig.visible,settled:diceSettled,values:diceSpinValues.slice()};
  }
- let tx=0,tz=0,ty=.1,radius=14.5,height=14.2,zoom=cameraZoom;
+ let tx=0,tz=0,ty=.1,radius=20.5,height=17.5,zoom=cameraZoom;
 if(cameraMode==='smart'){
 const focus=activeToken==='bot'?bot:player;
 if(focus){
 tx=focus.position.x;
 tz=focus.position.z;
 ty=.38;
-radius=7.2;
-height=6.4;
+radius=8.2;
+height=6.8;
 }
 zoom=1;
 }else if(cameraMode==='manual'){
@@ -1079,8 +1042,8 @@ if(cameraFocusActive){
 tx=cameraFocus.x;
 tz=cameraFocus.z;
 ty=cameraFocus.y;
-radius=8;
-height=6;
+radius=9.2;
+height=7.0;
 }
 }
 desiredCamera.set(
@@ -1182,7 +1145,8 @@ window.renderMonopoly3D=function(game,positions,names,prices,colors){
    state:'running',stage:'rendered',
    width:stage.clientWidth,height:stage.clientHeight,
    renderer:renderer&&renderer.info?renderer.info.render:null,
-   cameraMode:cameraMode,
+   cameraMode:cameraMode,selectedProperty:selectedPropertyIndex,
+   city:{coastal:true,waterfront:true,propertyLots:propertyLots.length,propertyStructures:propertyStructures.filter(Boolean).length},
    webgl:!!(renderer&&renderer.getContext())
   };
  }catch(error){
