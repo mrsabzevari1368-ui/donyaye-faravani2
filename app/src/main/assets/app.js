@@ -2933,8 +2933,16 @@ async function editAbundanceExpense(id){
    g.remaining=(BigInt(String(g.dailyAmount))-newSpent).toString();
    data.abundanceGame=g;store.set('abundanceGame',g);renderAbundance();
   }else{
-   await api('/api/abundance/expense/'+encodeURIComponent(id),{amount:cleanAmount,description:cleanDescription},'PUT');
-   await loadAbundanceStatus();
+   const response=await api('/api/abundance/expense/'+encodeURIComponent(id),{amount:cleanAmount,description:cleanDescription},'PUT');
+   const result=response.data||{};
+   if(result.ledger){
+    const index=(g.ledger||[]).findIndex(x=>String(x.id)===String(id));
+    if(index>=0)g.ledger[index]={...g.ledger[index],...result.ledger,local_date:g.lastDay};
+   }
+   if(result.spent!=null)g.spent=String(result.spent);
+   if(result.dailyBudget!=null)g.dailyAmount=String(result.dailyBudget);
+   if(result.remaining!=null)g.remaining=String(result.remaining);
+   data.abundanceGame=g;store.set('abundanceGame',g);renderAbundance();
   }
   toast('خرید ویرایش شد.');
  }catch(e){toast(e.message||'ویرایش خرید انجام نشد.');}
@@ -2952,8 +2960,13 @@ async function deleteAbundanceExpense(id){
    const day=(g.days||[]).find(x=>Number(x.day_number)===Number(g.currentDay));if(day)day.spent_amount=String(total);
    data.abundanceGame=g;store.set('abundanceGame',g);renderAbundance();
   }else{
-   await api('/api/abundance/expense/'+encodeURIComponent(id),null,'DELETE');
-   await loadAbundanceStatus();
+   const response=await api('/api/abundance/expense/'+encodeURIComponent(id),null,'DELETE');
+   const result=response.data||{};
+   g.ledger=(g.ledger||[]).filter(x=>String(x.id)!==String(id));
+   if(result.spent!=null)g.spent=String(result.spent);
+   if(result.dailyBudget!=null)g.dailyAmount=String(result.dailyBudget);
+   if(result.remaining!=null)g.remaining=String(result.remaining);
+   data.abundanceGame=g;store.set('abundanceGame',g);renderAbundance();
   }
   toast('خرید حذف شد و مبلغ به بودجه امروز برگشت.');
  }catch(e){toast(e.message||'حذف خرید انجام نشد.');}
@@ -3082,8 +3095,11 @@ async function finishAbundanceGame(){
  if(!g||g.status!=='active')return toast('بازی فعالی برای لغو وجود ندارد.');
  if(!confirm('آیا مطمئن هستید بازی فراوانی لغو شود؟ این بازی در تاریخچه باقی می‌ماند و قابل ادامه نیست.'))return;
  try{
-  await api('/api/abundance/cancel',{});
-  await loadAbundanceStatus();
+  const response=await api('/api/abundance/cancel',{});
+  const result=response.data||response;
+  g.status='cancelled';
+  g.cancelledDay=Number(result.cancelledDay||g.currentDay||1);
+  data.abundanceGame=g;store.set('abundanceGame',g);renderAbundance();
   await loadAbundanceHistory();
   toast('بازی لغو شد و در تاریخچه ثبت گردید.');
  }catch(e){
