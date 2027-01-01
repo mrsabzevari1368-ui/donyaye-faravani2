@@ -1836,6 +1836,17 @@ app.post('/api/abundance/spend', requireAuth, async (req,res) => {
       await client.query('ROLLBACK');
       return res.status(409).json({error:'هزینه آفلاین متعلق به بازی دیگری است و به بازی فعلی منتقل نشد.'});
     }
+    if (idempotencyKey) {
+      const prior = await client.query(
+        "SELECT l.entry_type,l.amount::text,l.description,l.created_at,d.day_number,d.spent_amount::text,d.allocated_amount::text FROM abundance_game_ledger l JOIN abundance_game_days d ON d.id=l.day_id WHERE l.session_id=$1 AND l.idempotency_key=$2",
+        [game.id,'offline:'+idempotencyKey]
+      );
+      if (prior.rowCount) {
+        const p=prior.rows[0];
+        await client.query('COMMIT');
+        return res.json({ok:true,data:{currentDay:Number(p.day_number),spent:p.spent_amount,dailyBudget:p.allocated_amount,remaining:(BigInt(p.allocated_amount)-BigInt(p.spent_amount)).toString(),ledger:{entry_type:p.entry_type,amount:p.amount,description:p.description,created_at:p.created_at}},message:'هزینه قبلاً ثبت شده بود.'});
+      }
+    }
     const dr = offlinePending
       ? await client.query(
           "SELECT * FROM abundance_game_days WHERE session_id=$1 AND local_date=$2 AND status='open' FOR UPDATE",
@@ -1859,17 +1870,6 @@ app.post('/api/abundance/spend', requireAuth, async (req,res) => {
     if (localDate && String(day.local_date).slice(0,10) !== localDate) {
       await client.query('ROLLBACK');
       return res.status(409).json({error:'تاریخ هزینه آفلاین با روز باز بازی یکسان نیست؛ هزینه محلی حفظ شده و خودکار به روز دیگری منتقل نمی‌شود.'});
-    }
-    if (idempotencyKey) {
-      const prior = await client.query(
-        "SELECT l.entry_type,l.amount::text,l.description,l.created_at,d.day_number,d.spent_amount::text,d.allocated_amount::text FROM abundance_game_ledger l JOIN abundance_game_days d ON d.id=l.day_id WHERE l.session_id=$1 AND l.idempotency_key=$2",
-        [game.id,'offline:'+idempotencyKey]
-      );
-      if (prior.rowCount) {
-        const p=prior.rows[0];
-        await client.query('COMMIT');
-        return res.json({ok:true,data:{currentDay:Number(p.day_number),spent:p.spent_amount,dailyBudget:p.allocated_amount,remaining:(BigInt(p.allocated_amount)-BigInt(p.spent_amount)).toString(),ledger:{entry_type:p.entry_type,amount:p.amount,description:p.description,created_at:p.created_at}},message:'هزینه قبلاً ثبت شده بود.'});
-      }
     }
     // A purchase description may be recorded only once per game day.
     // Normalize Persian/Arabic letter variants and repeated whitespace so
