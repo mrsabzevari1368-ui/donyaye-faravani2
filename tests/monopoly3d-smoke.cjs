@@ -46,7 +46,8 @@ const root = path.resolve(__dirname, '..');
         canvasWidth: canvas?.width || 0,
         canvasHeight: canvas?.height || 0,
         webgl: !!gl,
-        status: window.__faravana3DStatus || null
+        status: window.__faravana3DStatus || null,
+        camera: window.__faravana3DStatus?.camera || null
       };
     });
 
@@ -116,7 +117,9 @@ const root = path.resolve(__dirname, '..');
     if (!opened.pageActive || !opened.stageExists || !opened.boardExists || !opened.threeLoaded ||
         !result.pageActive || !result.stageExists || !result.active || !result.canvas ||
         !result.webgl || result.canvasWidth < 100 || result.canvasHeight < 100 ||
-        result.stageWidth < 100 || result.stageHeight < 150 || result.distinctPixelSamples < 3) {
+        result.stageWidth < 100 || result.stageHeight < 150 || result.distinctPixelSamples < 3 ||
+        !result.camera || result.camera.distance < 13 || result.camera.distance > 18 ||
+        result.camera.elevationDegrees < 67 || result.camera.elevationDegrees > 73) {
       throw new Error('REAL APP 3D BOARD TEST FAILED: ' + JSON.stringify({ opened, result }));
     }
     if (pageErrors.length) throw new Error('Browser JavaScript errors: ' + pageErrors.join(' | '));
