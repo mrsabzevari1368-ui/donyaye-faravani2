@@ -1453,3 +1453,56 @@ nav button{
 
 /* Selected property information for the 3D city board. */
 .mw-selected-property{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin:10px 0 14px;padding:12px 14px;border:1px solid rgba(217,180,95,.55);border-radius:14px;background:linear-gradient(135deg,rgba(8,62,46,.96),rgba(16,42,34,.96));color:#fff0c7;box-shadow:0 8px 22px rgba(0,0,0,.16);font-size:13px;line-height:1.7;direction:rtl}.mw-selected-property b{flex-basis:100%;font-size:15px;color:#f2cc78}.mw-selected-property span{white-space:nowrap}
+
+
+/* Monopoly: always-visible player HUD and dice control */
+#monopoly.active{padding-bottom:calc(100px + env(safe-area-inset-bottom,0px))!important}
+#monopoly .board-stage{position:relative!important}
+#monopoly .monopoly-live-hud{
+ position:absolute!important;
+ top:9px!important;left:9px!important;right:9px!important;
+ z-index:8!important;
+ display:block!important;
+ width:auto!important;
+ padding:8px 10px!important;
+ border:1px solid #e2c779!important;
+ border-radius:15px!important;
+ background:linear-gradient(145deg,rgba(8,67,48,.94),rgba(4,43,32,.94))!important;
+ box-shadow:0 5px 15px #001b1590,inset 0 1px #ffffff30!important;
+ color:#fff4d2!important;
+ backdrop-filter:blur(7px);
+ pointer-events:none;
+}
+#monopoly .monopoly-hud-main{display:grid;grid-template-columns:1fr 1.15fr;gap:7px}
+#monopoly .monopoly-hud-main>span{
+ display:flex;flex-direction:column;align-items:center;justify-content:center;
+ min-width:0;padding:5px 3px;border-radius:10px;
+ background:#ffffff12;text-align:center;font-size:11px;font-weight:800;
+}
+#monopoly .monopoly-hud-main b{
+ display:block;margin-top:3px;color:#ffe19a;font-size:clamp(13px,3.8vw,17px);
+ line-height:1.5;white-space:nowrap;
+}
+#monopoly .monopoly-hud-meta{
+ display:flex;justify-content:space-between;gap:12px;
+ margin-top:5px;padding:3px 5px 0;color:#e8f2df;font-size:10px;
+}
+#monopoly .monopoly-hud-meta b{color:#ffe19a}
+#monopoly.active #rollBtn{
+ position:fixed!important;
+ left:50%!important;
+ bottom:calc(12px + env(safe-area-inset-bottom,0px))!important;
+ z-index:9999!important;
+ width:min(92vw,440px)!important;
+ min-height:58px!important;
+ margin:0!important;
+ transform:translateX(-50%)!important;
+ touch-action:manipulation;
+}
+#monopoly.active #rollBtn:active{transform:translate(-50%,3px)!important}
+#monopoly.active #rollBtn:disabled{opacity:.68}
+@media(max-width:600px){
+ #monopoly .monopoly-live-hud{top:7px!important;left:7px!important;right:7px!important;padding:6px 8px!important}
+ #monopoly .monopoly-hud-main>span{font-size:10px}
+ #monopoly .monopoly-hud-meta{font-size:9px}
+}
