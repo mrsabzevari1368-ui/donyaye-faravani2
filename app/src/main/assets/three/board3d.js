@@ -1062,7 +1062,7 @@ tx=focus.position.x;
 tz=focus.position.z;
 ty=.38;
 radius=0;
-height=22;
+height=14.5;
 }
 zoom=1;
 }else if(cameraMode==='manual'){
