@@ -3100,8 +3100,8 @@ async function finishAbundanceGame(){
   g.status='cancelled';
   g.cancelledDay=Number(result.cancelledDay||g.currentDay||1);
   data.abundanceGame=g;store.set('abundanceGame',g);renderAbundance();
-  await loadAbundanceHistory();
   toast('بازی لغو شد و در تاریخچه ثبت گردید.');
+  loadAbundanceHistory().catch(error=>console.warn('Abundance history refresh:',error));
  }catch(e){
   toast(e.message||'لغو بازی انجام نشد.');
  }
