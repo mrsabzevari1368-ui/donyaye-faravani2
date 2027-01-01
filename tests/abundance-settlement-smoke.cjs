@@ -184,6 +184,12 @@ async function run() {
   assert.ok(spendRoute.includes("local_date=$2 AND status='open'"));
   assert.ok(serverSource.includes('settleAbundanceSession(client, row.user_id, true, true)'),
     'The background scheduler must defer incomplete-day failure');
+  assert.ok(spendRoute.includes('if (requestedSessionId && String(game.id) !== requestedSessionId)'),
+    'Offline expenses must remain attached to their original session');
+  const appSource = fs.readFileSync(path.join(__dirname, '..', 'app', 'src', 'main', 'assets', 'app.js'), 'utf8');
+  assert.ok(appSource.includes('sessionId:item.sessionId'), 'The client must send the original session ID');
+  assert.ok(appSource.includes('const pendingSynced=await flushAbundancePending();'),
+    'The client must flush queued expenses before loading authoritative status');
 
   const incompleteDay = makeClient({
     today: '2027-01-02',
