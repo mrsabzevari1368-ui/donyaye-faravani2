@@ -1070,8 +1070,8 @@ if(focus){
 tx=focus.position.x;
 tz=focus.position.z;
 ty=.38;
-radius=5.27;
-height=14.5;
+radius=4.0;
+height=11.0;
 }else{
 const index=activeToken==='bot'?Number(lastGame&&lastGame.botPos||0):Number(lastGame&&lastGame.pos||0);
 const tile=tiles[index];
@@ -1079,8 +1079,8 @@ if(tile){
 tx=tile.group.position.x;
 tz=tile.group.position.z;
 ty=.38;
-radius=5.27;
-height=14.5;
+radius=4.0;
+height=11.0;
 targetSource='tile-fallback';
 }
 }

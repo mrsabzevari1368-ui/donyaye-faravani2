@@ -35,7 +35,7 @@ const root = path.resolve(__dirname, '..');
     try {
       await page.waitForFunction(() => {
         const camera = window.__faravana3DStatus?.camera;
-        return camera && camera.distance >= 15 && camera.distance <= 16.5 &&
+        return camera && camera.distance >= 11.3 && camera.distance <= 12.5 &&
           camera.elevationDegrees >= 69 && camera.elevationDegrees <= 71;
       }, null, { timeout: 10000 });
     } catch (error) {
@@ -98,11 +98,19 @@ const root = path.resolve(__dirname, '..');
       } finally {
         Math.random = originalRandom;
       }
+      const turnAfterRoll = window.g().turn;
+      // Simulate Android pausing the WebView after the player's move but before
+      // the opponent timer fires. Re-rendering must resume the persisted bot turn.
+      window.g().turn = 'bot';
+      window.renderGame();
+      await new Promise(resolve => setTimeout(resolve, 1100));
+      const recoveredTurn = window.g().turn;
       return {
         purchase,
         startPosition,
         movedPosition: window.g().pos,
-        turnAfterRoll: window.g().turn,
+        turnAfterRoll,
+        recoveredTurn,
         rollButtonDisabled: document.querySelector('#rollBtn')?.disabled,
         lastRoll: window.g().lastRoll || null,
         dice: window.__faravana3DStatus?.dice || null
@@ -111,7 +119,8 @@ const root = path.resolve(__dirname, '..');
     if (gameplay.purchase.owner !== 'me' || gameplay.purchase.selectedProperty !== gameplay.purchase.index ||
         gameplay.purchase.structures < 1 || !gameplay.purchase.detailText.includes(gameplay.purchase.name) ||
         !Array.isArray(gameplay.lastRoll) || gameplay.lastRoll.length !== 2 ||
-        gameplay.movedPosition === gameplay.startPosition) {
+        gameplay.movedPosition === gameplay.startPosition || gameplay.recoveredTurn !== 'me' ||
+        gameplay.rollButtonDisabled) {
       throw new Error('REAL APP GAMEPLAY TEST FAILED: ' + JSON.stringify(gameplay));
     }
     result.gameplay = gameplay;
@@ -136,7 +145,7 @@ const root = path.resolve(__dirname, '..');
         !result.pageActive || !result.stageExists || !result.active || !result.canvas ||
         !result.webgl || result.canvasWidth < 100 || result.canvasHeight < 100 ||
         result.stageWidth < 100 || result.stageHeight < 150 || result.distinctPixelSamples < 3 ||
-        !result.camera || result.camera.distance < 15 || result.camera.distance > 16.5 ||
+        !result.camera || result.camera.distance < 11.3 || result.camera.distance > 12.5 ||
         result.camera.elevationDegrees < 69 || result.camera.elevationDegrees > 71 ||
         !result.camera.playerReady || !result.camera.botReady) {
       throw new Error('REAL APP 3D BOARD TEST FAILED: ' + JSON.stringify({ opened, result }));

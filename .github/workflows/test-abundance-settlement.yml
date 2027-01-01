@@ -1,9 +1,11 @@
 name: Abundance daily settlement check
 on:
   push:
-    branches: [main, fix/faravana-regression-2027-01-02]
+    branches: [main, fix/faravana-regression-2027-01-02, fix/faravana-day2-monopoly-turn-2027-01-02]
     paths:
       - 'server/server.js'
+      - 'app/src/main/assets/app.js'
+      - 'tests/abundance-pending-queue-smoke.cjs'
       - 'tests/abundance-settlement-smoke.cjs'
       - '.github/workflows/test-abundance-settlement.yml'
   workflow_dispatch:
@@ -21,3 +23,5 @@ jobs:
         run: node --check server/server.js
       - name: Run next-day budget and idempotency regression tests
         run: node tests/abundance-settlement-smoke.cjs
+      - name: Verify queued purchases block unsafe settlement
+        run: node tests/abundance-pending-queue-smoke.cjs
