@@ -1,4 +1,6 @@
 let monopolyWorldReady=false;
+// Initialize abundance loading guards before any startup or page callbacks can access them.
+var abundanceStatusReady=false, abundanceStatusLoading=false, abundanceStartInProgress=false;
 window.addEventListener('error',function(e){
   const msg='خطای JavaScript: '+(e.message||'نامشخص')+' | خط '+(e.lineno||'?');
   console.error(msg);
@@ -2718,8 +2720,7 @@ window.faravanaTogglePassword = function(inputId, button) {
 
 
 // Faravana 1.1.7: wait for authoritative server history before allowing a new run.
-let abundanceStatusReady=false;
-let abundanceStatusLoading=false;
+
 function setAbundanceRecoveryUI(loading,message){
  abundanceStatusLoading=!!loading;
  const button=document.querySelector('#abundanceSetup button.primary');
@@ -2831,7 +2832,7 @@ function renderAbundance(){
 
 // Faravana 1.1.6: allow safe edit/delete of today's recorded expenses.
 // Abundance 1.1.5: guard local and server balances against overspending.
-let abundanceStartInProgress=false;
+
 async function startAbundanceGame(){
  if(abundanceStartInProgress||abundanceStatusLoading)return;
  if(!abundanceStatusReady)return toast('ابتدا باید سوابق قبلی از سرور بازیابی شود؛ لطفاً کمی صبر کنید.');
