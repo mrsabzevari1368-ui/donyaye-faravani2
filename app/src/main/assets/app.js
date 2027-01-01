@@ -1131,7 +1131,16 @@ function recheckServerOnReturn(){
     lastServerRecheck=now;
     checkServer();
   }
-  if(token)refreshSession();
+  if(token){
+    refreshSession().then(isAuthenticated=>{
+      const game=getAb();
+      if(isAuthenticated&&game&&game.id&&game.status==='active'){
+        loadAbundanceStatus()
+          .then(()=>flushAbundancePending())
+          .catch(error=>console.warn('Abundance refresh after app resume:',error.message));
+      }
+    }).catch(error=>console.warn('Session refresh after app resume:',error.message));
+  }
 }
 
 window.addEventListener('online',()=>{
