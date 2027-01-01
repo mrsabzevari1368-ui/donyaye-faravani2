@@ -1,7 +1,7 @@
 name: Monopoly 3D browser test
 on:
   push:
-    branches: [main]
+    branches: [main, faravana-monopoly-city-board]
     paths:
       - 'app/src/main/assets/three/**'
       - 'app/src/main/assets/app.js'
