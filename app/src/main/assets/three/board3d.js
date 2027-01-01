@@ -822,11 +822,6 @@ function init(){
  const old=document.getElementById('board3dCanvas');
  if(old)old.remove();
 
- canvas=document.createElement('canvas');
- canvas.id='board3dCanvas';
- canvas.style.cssText='position:absolute;inset:0;width:100%;height:100%;z-index:2;touch-action:pan-y;';
- stage.appendChild(canvas);
-
  const oldBoard=document.getElementById('board');
  scene=new THREE.Scene();
  scene.background=new THREE.Color(0x0b382b);
@@ -837,13 +832,37 @@ cameraFocus=new THREE.Vector3(0,.25,0);
 camera.position.set(20,17,20);
 camera.lookAt(0,0,0);
 
- try{
-  renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false});
- }catch(e){
-  console.error('[Faravana 3D] WebGL renderer creation failed',e);
-  renderer=null;
+ // Android WebView devices differ in GPU/antialias support. Try a conservative
+ // mobile context first, then a standard context on a fresh canvas.
+ const contextAttempts=[
+  {antialias:false,alpha:false,powerPreference:'low-power',failIfMajorPerformanceCaveat:false},
+  {antialias:true,alpha:false,powerPreference:'default',failIfMajorPerformanceCaveat:false}
+ ];
+ let rendererError=null;
+ renderer=null;
+ for(let attempt=0;attempt<contextAttempts.length;attempt++){
+  canvas=document.createElement('canvas');
+  canvas.id='board3dCanvas';
+  canvas.style.cssText='position:absolute;inset:0;width:100%;height:100%;z-index:2;touch-action:pan-y;';
+  stage.appendChild(canvas);
+  try{
+   renderer=new THREE.WebGLRenderer(Object.assign({canvas},contextAttempts[attempt]));
+   window.__faravana3DStatus={
+    state:'initializing',stage:'webgl-context-created',
+    contextAttempt:attempt+1,
+    contextAttributes:renderer.getContext().getContextAttributes()
+   };
+   break;
+  }catch(error){
+   rendererError=error;
+   console.error('[Faravana 3D] WebGL context attempt '+(attempt+1)+' failed',error);
+   canvas.remove();
+   canvas=null;
+  }
+ }
+ if(!renderer){
   started=false;
-  report3DError('create WebGL renderer',e);
+  report3DError('create WebGL renderer (all mobile context profiles failed)',rendererError);
   return false;
  }
 
