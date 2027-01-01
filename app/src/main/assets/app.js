@@ -1810,9 +1810,9 @@ function freshLedger(){
   return {me:blank(),bot:blank()};
 }
 
-function freshGame(){
+function freshGame(mode='versus'){
   return {
-    economyVersion:2,
+    economyVersion:2,mode:mode==='solo'?'solo':'versus',
     cash:3000000000,bot:3000000000,
     pos:0,botPos:0,turn:'me',
     owned:{},houses:{},jailed:0,botJailed:0,
@@ -1835,16 +1835,17 @@ function g(){
     x.ledger[who]={...defaultLedger[who],...(x.ledger[who]||{})};
   });
   x.history=x.history||[];
+  x.mode=x.mode==='solo'?'solo':'versus';
   x.year=x.year||1;
   x.independentYears=x.independentYears||0;
   return x;
 }
 
-function newGame(){
-  data.game=freshGame();
+function newGame(mode='versus'){
+  data.game=freshGame(mode);
   saveGameOnly();
   renderGame();
-  toast('بازی اقتصادی جدید با سرمایه ۳ میلیارد تومان آغاز شد.');
+  toast(mode==='solo'?'مسیر تک‌نفره استقلال مالی آغاز شد.':'رقابت شما با هوش مصنوعی آغاز شد.');
 }
 
 function gameNetWorth(x,who){
@@ -1871,6 +1872,7 @@ function renderAnnualReport(){
   const rows=(x.history||[]).slice().reverse().slice(0,3);
   const current=x.ledger.me;
   const currentProfit=gameYearProfit(current);
+  const passive=x.mode==='solo'?annualPassiveIncome(x):current.rentIncome-current.rentExpense;
   const historyHtml=rows.map(r=>`
     <div class="annual-year">
       <b>گزارش سال ${fa(r.year)}</b>
@@ -1881,14 +1883,15 @@ function renderAnnualReport(){
       </div>
     </div>`).join('');
   el.innerHTML=`
-    <div class="annual-title">گزارش مالی و مسیر استقلال مالی</div>
+    <div class="annual-title">${x.mode==='solo'?'مسیر استقلال مالی · تک‌نفره':'گزارش مالی و رقابت با هوش مصنوعی'}</div>
     <div class="annual-stats">
       <span>سال جاری: ${fa(x.year)} از ۱۰</span>
+      ${x.mode==='solo'?`<span>درآمد غیرفعال سالانه: ${gameMoney(passive)}</span><span>هزینه زندگی سالانه: ${gameMoney(ECONOMY_LIVING)}</span>`:''}
       <span>دور کامل: ${fa(x.round%10)} از ۱۰</span>
       <span>سود خالص سال جاری: ${gameMoney(currentProfit)}</span>
       <span>اجاره خالص سال جاری: ${gameMoney(current.rentIncome-current.rentExpense)}</span>
       <span>دارایی خالص شما: ${gameMoney(gameNetWorth(x,'me'))}</span>
-      <span>سال‌های متوالی استقلال مالی: ${fa(x.independentYears)} از ۲</span>
+      ${x.mode==='versus'?`<span>سال‌های متوالی استقلال مالی: ${fa(x.independentYears)} از ۲</span>`:''}
     </div>
     ${historyHtml}
     ${x.over?'<b class="annual-finish">بازی به پایان رسیده است.</b>':''}`;
@@ -1899,7 +1902,7 @@ function setupMonopolyWorldUI(){
  if(monopolyWorldReady)return;
  const section=$('monopoly');if(!section)return;
  section.innerHTML=`
- <div class="mw-hero"><div class="mw-brand"><span class="mw-crown">♛</span><div><small>ABUNDANCE WORLD · PROPERTY EMPIRE</small><h2>شهر فراوانا</h2><p>تاس بینداز، سرمایه‌گذاری کن و امپراتوری خودت را بساز.</p></div></div><button type="button" class="mw-new" onclick="newGame()">بازی تازه <b>＋</b></button></div>
+ <div class="mw-hero"><div class="mw-brand"><span class="mw-crown">♛</span><div><small>ABUNDANCE WORLD · PROPERTY EMPIRE</small><h2>شهر فراوانا</h2><p>مسیر استقلال مالی یا رقابت با هوش مصنوعی.</p></div></div><div class="mw-mode-actions"><button type="button" class="mw-new" onclick="newGame('solo')">تک‌نفره · استقلال مالی</button><button type="button" class="mw-new" onclick="newGame('versus')">در برابر هوش مصنوعی</button></div></div>
  <div class="mw-stats"><div><small>سرمایه شما</small><b id="playerCash">—</b><span>دارایی نقدی</span></div><div><small>رقیب هوشمند</small><b id="botCash">—</b><span>سرمایه رقیب</span></div><div><small>نوبت بازی</small><b id="turnLabel">شما</b><span>بازیکن فعال</span></div></div>
  <nav class="mw-nav"><button class="active" type="button" onclick="showMonopolyPanel('city',this)">🏙 شهر من</button><button type="button" onclick="showMonopolyPanel('assets',this)">🏡 املاک من</button><button type="button" onclick="showMonopolyPanel('reports',this)">📈 گزارش</button><button type="button" onclick="showMonopolyPanel('guide',this)">✦ راهنما</button></nav>
  <div id="mw-city" class="mw-panel active"><div class="mw-section-head"><div><small>YOUR PROPERTY WORLD</small><h3>نمای شهر و مسیر سرمایه‌گذاری</h3></div><span class="mw-live">● زنده</span></div><div class="board-stage"><div id="board" class="board"></div></div><div id="mw-selected-property" class="mw-selected-property" aria-live="polite">برای مشاهده جزئیات، یکی از خانه‌های شهر را لمس کنید.</div><div class="camera-controls"><button type="button" onclick="setMonopolyCameraMode('smart')">دوربین هوشمند</button><button type="button" onclick="setMonopolyCameraMode('overview')">نمای کلی</button><button type="button" onclick="zoomMonopolyCamera(-0.12)">−</button><button type="button" onclick="zoomMonopolyCamera(0.12)">＋</button></div><div class="mw-turn-card"><div class="mw-message"><span>✧ اتفاق بازی</span><p id="gameMessage">برای شروع، تاس بیندازید.</p></div><button class="mw-roll" id="rollBtn" onclick="rollDice()"><span class="dice-cube" id="diceCube" aria-hidden="true">⚄</span><span>تاس بریز و حرکت کن</span><b>➜</b></button><div class="gameactions" id="gameActions"></div></div></div>
@@ -1951,7 +1954,8 @@ function renderGame(){
   });
   $('playerCash').textContent=gameMoney(x.cash);
   $('botCash').textContent=gameMoney(x.bot);
-  $('turnLabel').textContent=x.turn==='me'?'شما':'رقیب';
+  $('turnLabel').textContent=x.mode==='solo'?'مسیر تک‌نفره':(x.turn==='me'?'شما':'هوش مصنوعی');
+  const rivalCard=$('botCash')?.parentElement;if(rivalCard)rivalCard.style.display=x.mode==='solo'?'none':'';
   $('gameMessage').textContent=x.message;
   $('rollBtn').disabled=!!x.over||x.turn!=='me';
 
@@ -2082,69 +2086,54 @@ function endUserTurn(){
   const x=g();
   if(x.over)return;
   x.pendingBuy=null;
+  if(x.mode==='solo'){
+    x.turn='me';x.round++;
+    if(x.round%10===0)finishGameYear(x);
+    checkGameBankruptcy(x);renderGame();return;
+  }
   x.turn='bot';
   renderGame();
   setTimeout(botTurn,900);
 }
 
+function annualPassiveIncome(x){
+  return Object.keys(x.owned||{}).filter(k=>x.owned[k]==='me').reduce((sum,k)=>{
+    const price=Number(prices[k]||0),houses=Number(x.houses[k]||0);
+    return sum+Math.round(price*(0.10+0.025*houses));
+  },0);
+}
+
 function finishGameYear(x){
   const me=x.ledger.me,bot=x.ledger.bot;
-
-  // حقوق و هزینه زندگی فقط یک بار در پایان هر سال.
   x.cash+=ECONOMY_SALARY-ECONOMY_LIVING;
-  x.bot+=ECONOMY_SALARY-ECONOMY_LIVING;
-  me.salary+=ECONOMY_SALARY;
-  me.living+=ECONOMY_LIVING;
-  bot.salary+=ECONOMY_SALARY;
-  bot.living+=ECONOMY_LIVING;
-
-  const meNetRent=me.rentIncome-me.rentExpense;
-  const snapshot={
-    year:x.year,
-    me:{
-      profit:gameYearProfit(me),
-      netRent:meNetRent,
-      netWorth:gameNetWorth(x,'me'),
-      salary:me.salary,
-      rentIncome:me.rentIncome,
-      rentExpense:me.rentExpense,
-      tax:me.tax,
-      living:me.living,
-      event:me.event,
-      construction:me.construction
-    },
-    bot:{
-      profit:gameYearProfit(bot),
-      netRent:bot.rentIncome-bot.rentExpense,
-      netWorth:gameNetWorth(x,'bot')
-    }
-  };
+  me.salary+=ECONOMY_SALARY;me.living+=ECONOMY_LIVING;
+  if(x.mode!=='solo'){x.bot+=ECONOMY_SALARY-ECONOMY_LIVING;bot.salary+=ECONOMY_SALARY;bot.living+=ECONOMY_LIVING;}
+  const passive=x.mode==='solo'?annualPassiveIncome(x):me.rentIncome-me.rentExpense;
+  const snapshot={year:x.year,mode:x.mode,me:{profit:gameYearProfit(me),netRent:me.rentIncome-me.rentExpense,passiveIncome:passive,netWorth:gameNetWorth(x,'me'),salary:me.salary,rentIncome:me.rentIncome,rentExpense:me.rentExpense,tax:me.tax,living:me.living,event:me.event,construction:me.construction},bot:x.mode==='solo'?null:{profit:gameYearProfit(bot),netRent:bot.rentIncome-bot.rentExpense,netWorth:gameNetWorth(x,'bot')}};
   x.history.push(snapshot);
-
-  if(meNetRent>=ECONOMY_RENT_TARGET)x.independentYears++;
-  else x.independentYears=0;
-
-  x.message='گزارش پایان سال '+fa(x.year)+' ثبت شد. سود خالص شما: '+gameMoney(snapshot.me.profit)+'.';
-
-  if(x.cash<0||x.bot<0){
-    x.over=true;
-    x.message+=' بازی به دلیل ورشکستگی پایان یافت.';
-  }else if(x.independentYears>=2){
-    x.over=true;
-    x.message+=' تبریک! شما دو سال متوالی به استقلال مالی رسیدید.';
-  }else if(x.year>=10){
-    x.over=true;
-    x.message+=' ده سال به پایان رسید؛ گزارش نهایی عملکرد اقتصادی آماده است.';
-  }else{
-    x.year++;
-    x.ledger=freshLedger();
+  if(x.mode==='solo'){
+    x.independentYears=passive>=ECONOMY_LIVING?1:0;
+    x.message='گزارش پایان سال '+fa(x.year)+' ثبت شد. درآمد غیرفعال سالانه: '+gameMoney(passive)+'؛ هزینه زندگی سالانه: '+gameMoney(ECONOMY_LIVING)+'.';
+    if(x.cash<0){x.over=true;x.message+=' بازی به دلیل ورشکستگی پایان یافت.';}
+    else if(passive>=ECONOMY_LIVING){x.over=true;x.message+=' تبریک! درآمد غیرفعال دارایی‌های شما هزینه زندگی سالانه را پوشش می‌دهد؛ به استقلال مالی رسیدید.';}
+    else if(x.year>=10){x.over=true;x.message+=' ده سال به پایان رسید؛ هنوز درآمد غیرفعال به هزینه زندگی سالانه نرسیده است.';}
+    else{x.year++;x.ledger=freshLedger();}
+    return;
   }
+  const meNetRent=me.rentIncome-me.rentExpense;
+  if(meNetRent>=ECONOMY_RENT_TARGET)x.independentYears++;else x.independentYears=0;
+  x.message='گزارش پایان سال '+fa(x.year)+' ثبت شد. سود خالص شما: '+gameMoney(snapshot.me.profit)+'.';
+  if(x.cash<0||x.bot<0){x.over=true;x.message+=' بازی به دلیل ورشکستگی پایان یافت.';}
+  else if(x.independentYears>=2){x.over=true;x.message+=' تبریک! شما دو سال متوالی به استقلال مالی رسیدید.';}
+  else if(x.year>=10){x.over=true;x.message+=' ده سال به پایان رسید؛ گزارش نهایی عملکرد اقتصادی آماده است.';}
+  else{x.year++;x.ledger=freshLedger();}
 }
 
 function botTurn(){
   const x=g();
-  if(x.over)return;
-  const d=2+Math.floor(Math.random()*11);
+  if(x.over||x.mode==='solo')return;
+  const dieA=1+Math.floor(Math.random()*6),dieB=1+Math.floor(Math.random()*6),d=dieA+dieB;
+  try{if(typeof window.rollMonopoly3DDice==='function')window.rollMonopoly3DDice(dieA,dieB);}catch(e){console.warn('Opponent dice animation:',e);}
   movePlayer('bot',d);
   x.turn='me';
   x.round++;
