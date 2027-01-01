@@ -582,15 +582,48 @@ function buildBoard(){
  floor.receiveShadow=true;
  scene.add(floor);
 
- addBox(scene,11.25,.48,11.25,0,-.17,0,mat(0x073e2e,.35,.38));
- addBox(scene,11.42,.12,11.42,0,-.40,0,mat(GOLD,.75,.25));
- addBox(scene,11.12,.10,11.12,0,.08,0,mat(0x0b6b4a,.3,.4));
+ // Circular landscaped island replaces the old square display platform.
+ const islandBase=new THREE.Mesh(
+  new THREE.CylinderGeometry(6.02,6.18,.48,96),
+  mat(0x073e2e,.35,.38)
+ );
+ islandBase.position.set(0,-.17,0);
+ islandBase.castShadow=true;
+ islandBase.receiveShadow=true;
+ scene.add(islandBase);
 
- const center=addBox(scene,8.35,.10,8.35,0,.17,0,mat(GREEN,.25,.4));
+ const islandGold=new THREE.Mesh(
+  new THREE.TorusGeometry(5.98,.075,12,128),
+  mat(GOLD,.78,.22)
+ );
+ islandGold.rotation.x=Math.PI/2;
+ islandGold.position.y=-.405;
+ scene.add(islandGold);
+
+ const islandTop=new THREE.Mesh(
+  new THREE.CylinderGeometry(5.88,5.88,.10,96),
+  mat(0x0b6b4a,.3,.4)
+ );
+ islandTop.position.y=.08;
+ islandTop.receiveShadow=true;
+ scene.add(islandTop);
+
+ // Round central plaza blends the boulevard and city blocks into one scene.
+ const center=new THREE.Mesh(
+  new THREE.CylinderGeometry(4.08,4.08,.10,96),
+  mat(GREEN,.25,.4)
+ );
+ center.position.y=.17;
  center.receiveShadow=true;
+ scene.add(center);
 
- const inner=addBox(scene,7.95,.025,7.95,0,.235,0,mat(0x0a6749,.15,.55));
+ const inner=new THREE.Mesh(
+  new THREE.CylinderGeometry(3.86,3.86,.025,96),
+  mat(0x0a6749,.15,.55)
+ );
+ inner.position.y=.235;
  inner.receiveShadow=true;
+ scene.add(inner);
 
  // A continuous emerald boulevard guides the property route around the city.
  const boulevard=new THREE.Mesh(
