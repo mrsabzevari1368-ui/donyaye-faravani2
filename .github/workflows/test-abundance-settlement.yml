@@ -1,9 +1,10 @@
 name: Abundance daily settlement check
 on:
   push:
-    branches: [main]
+    branches: [main, fix/faravana-regression-2027-01-02]
     paths:
       - 'server/server.js'
+      - 'tests/abundance-settlement-smoke.cjs'
       - '.github/workflows/test-abundance-settlement.yml'
   workflow_dispatch:
 permissions:
@@ -18,3 +19,5 @@ jobs:
           node-version: '20'
       - name: Check abundance server JavaScript syntax
         run: node --check server/server.js
+      - name: Run next-day budget and idempotency regression tests
+        run: node tests/abundance-settlement-smoke.cjs

@@ -4,7 +4,7 @@ on:
   workflow_run:
     workflows: ["Monopoly 3D browser test"]
     types: [completed]
-    branches: [main, faravana-monopoly-city-board]
+    branches: [main, faravana-monopoly-city-board, fix/faravana-regression-2027-01-02]
   workflow_dispatch:
 
 permissions:
@@ -71,6 +71,6 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Faravana-1.11.1-release-apk
+          name: Faravana-1.11.13-release-apk
           path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error

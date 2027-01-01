@@ -473,7 +473,10 @@ for(const [name,fn] of [['home',updateHome],['transactions',renderTransactions],
 refreshSession().then(async isAuthenticated=>{
   if(isAuthenticated){
     await loadState();
-    try{await loadAbundanceStatus();await flushAbundancePending();}catch(error){console.warn('Abundance startup refresh:',error);}
+    try{
+      const pendingSynced=await flushAbundancePending();
+      if(pendingSynced!==false)await loadAbundanceStatus();
+    }catch(error){console.warn('Abundance startup refresh:',error);}
   }
 }).catch(error=>console.error('Startup session restore failed:',error));
 
@@ -1131,7 +1134,15 @@ function recheckServerOnReturn(){
     lastServerRecheck=now;
     checkServer();
   }
-  if(token)refreshSession();
+  if(token){
+    refreshSession().then(async isAuthenticated=>{
+      const game=getAb();
+      if(isAuthenticated&&!abundanceStatusLoading&&((game&&game.id&&game.status==='active')||getAbundancePending().length)){
+        const pendingSynced=await flushAbundancePending();
+        if(pendingSynced!==false)await loadAbundanceStatus();
+      }
+    }).catch(error=>console.warn('Abundance refresh after app resume:',error.message));
+  }
 }
 
 window.addEventListener('online',()=>{
@@ -1630,7 +1641,10 @@ function show(id){
     renderAbundance();
     $('abundanceFinance').hidden=true;
     $('abundanceHistory').hidden=true;
-    loadAbundanceStatus().catch(e=>{
+    flushAbundancePending().then(pendingSynced=>{
+      if(pendingSynced!==false)return loadAbundanceStatus();
+      if(getAb())renderAbundance();
+    }).catch(e=>{
       if(getAb())renderAbundance();
       toast(e.message||'دریافت وضعیت بازی ناموفق بود.');
     });
@@ -2975,7 +2989,10 @@ async function startAbundanceGame(){
   try{await loadAbundanceStatus();}catch(refreshError){console.warn('Abundance status refresh after start:',refreshError);}
  }catch(e){
   if(e.status===409){
-   try{await loadAbundanceStatus();}catch(refreshError){console.warn('Active abundance session refresh:',refreshError);}
+   try{
+    const pendingSynced=await flushAbundancePending();
+    if(pendingSynced!==false)await loadAbundanceStatus();
+   }catch(refreshError){console.warn('Active abundance session refresh:',refreshError);}
    toast('برای این حساب بازی فعالی وجود دارد؛ وضعیت همان بازی را بررسی کنید.');
   }else{
    toast(e.message||'شروع بازی انجام نشد.');
@@ -2991,17 +3008,19 @@ function abundancePendingKey(){return currentUser&&currentUser.id?'df_ab_pending
 function getAbundancePending(){try{return JSON.parse(localStorage.getItem(abundancePendingKey())||'[]')}catch(_){return[]}}
 function setAbundancePending(items){localStorage.setItem(abundancePendingKey(),JSON.stringify(items))}
 async function flushAbundancePending(){
- if(!token||!currentUser||!currentUser.id)return;
- const activeGame=getAb();
- if(!activeGame||activeGame.status!=='active'||!activeGame.id)return;
+ if(!token||!currentUser||!currentUser.id)return false;
  const allItems=getAbundancePending();
- const items=allItems.filter(item=>item.sessionId&&String(item.sessionId)===String(activeGame.id));
- if(!items.length)return;
+ if(!allItems.length)return true;
+ const activeGame=getAb();
+ const sessionId=activeGame&&activeGame.id?activeGame.id:(allItems[0]&&allItems[0].sessionId);
+ if(!sessionId)return false;
+ const items=allItems.filter(item=>item.sessionId&&String(item.sessionId)===String(sessionId));
+ if(!items.length)return true;
  const remaining=[...items];
  while(remaining.length){
   const item=remaining[0];
   try{
-   const r=await api('/api/abundance/spend',{amount:item.amount,description:item.description,localDate:item.localDate,idempotencyKey:item.id});
+   const r=await api('/api/abundance/spend',{amount:item.amount,description:item.description,localDate:item.localDate,idempotencyKey:item.id,sessionId:item.sessionId});
    const result=r.data||{};
    if(result.spent==null||result.dailyBudget==null)break;
    const g=getAb();
@@ -3018,11 +3037,13 @@ async function flushAbundancePending(){
   }catch(e){
    console.warn('Offline abundance expense remains pending:',e.message);
    toast('هزینه‌های آفلاین هنوز در سرور ثبت نشده‌اند؛ اطلاعات محلی حفظ شده است.');
-   return false;
+   // Network/server failures must not be followed by status settlement, or the
+   // still-queued expenses could be mistaken for an incomplete day.
+   return !(!e.status||Number(e.status)>=500);
   }
  }
  if(!remaining.length)toast('هزینه‌های آفلاین با موفقیت همگام شدند.');
- return remaining.length===0;
+ return true;
 }
 async function editAbundanceExpense(id){
  const g=getAb();if(!g||g.status!=='active')return toast('بازی فعالی وجود ندارد.');

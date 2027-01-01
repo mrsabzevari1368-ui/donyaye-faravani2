@@ -30,7 +30,17 @@ const root = path.resolve(__dirname, '..');
         renderFunction: typeof window.renderMonopoly3D
       };
     });
-    await page.waitForTimeout(1800);
+    await page.waitForTimeout(1200);
+    let cameraConvergenceError = null;
+    try {
+      await page.waitForFunction(() => {
+        const camera = window.__faravana3DStatus?.camera;
+        return camera && camera.distance >= 15 && camera.distance <= 16.5 &&
+          camera.elevationDegrees >= 69 && camera.elevationDegrees <= 71;
+      }, null, { timeout: 10000 });
+    } catch (error) {
+      cameraConvergenceError = error.message;
+    }
 
     const result = await page.evaluate(() => {
       const stage = document.querySelector('#monopoly .board-stage');
@@ -46,9 +56,12 @@ const root = path.resolve(__dirname, '..');
         canvasWidth: canvas?.width || 0,
         canvasHeight: canvas?.height || 0,
         webgl: !!gl,
-        status: window.__faravana3DStatus || null
+        status: window.__faravana3DStatus || null,
+        camera: window.__faravana3DStatus?.camera || null
       };
     });
+
+    result.cameraConvergenceError = cameraConvergenceError;
 
     const gameplay = await page.evaluate(async () => {
       if (typeof window.newGame !== 'function' || typeof window.buyProperty !== 'function') {
@@ -63,7 +76,7 @@ const root = path.resolve(__dirname, '..');
       game.pos = propertyIndex;
       window.renderGame();
       window.buyProperty(propertyIndex);
-      await new Promise(resolve => setTimeout(resolve, 250));
+      await new Promise(resolve => setTimeout(resolve, 500));
       const purchase = {
         index: propertyIndex,
         name: names[propertyIndex],
@@ -77,8 +90,14 @@ const root = path.resolve(__dirname, '..');
       const startPosition = window.g().pos;
       const rollButton = document.querySelector('#rollBtn');
       if (!rollButton || rollButton.disabled) throw new Error('Dice button is not enabled at the start of the player turn.');
-      rollButton.click();
-      await new Promise(resolve => setTimeout(resolve, 850));
+      const originalRandom = Math.random;
+      Math.random = () => 0.5; // deterministic double-four; keep the player turn stable
+      try {
+        rollButton.click();
+        await new Promise(resolve => setTimeout(resolve, 1000));
+      } finally {
+        Math.random = originalRandom;
+      }
       return {
         purchase,
         startPosition,
@@ -116,7 +135,10 @@ const root = path.resolve(__dirname, '..');
     if (!opened.pageActive || !opened.stageExists || !opened.boardExists || !opened.threeLoaded ||
         !result.pageActive || !result.stageExists || !result.active || !result.canvas ||
         !result.webgl || result.canvasWidth < 100 || result.canvasHeight < 100 ||
-        result.stageWidth < 100 || result.stageHeight < 150 || result.distinctPixelSamples < 3) {
+        result.stageWidth < 100 || result.stageHeight < 150 || result.distinctPixelSamples < 3 ||
+        !result.camera || result.camera.distance < 15 || result.camera.distance > 16.5 ||
+        result.camera.elevationDegrees < 69 || result.camera.elevationDegrees > 71 ||
+        !result.camera.playerReady || !result.camera.botReady) {
       throw new Error('REAL APP 3D BOARD TEST FAILED: ' + JSON.stringify({ opened, result }));
     }
     if (pageErrors.length) throw new Error('Browser JavaScript errors: ' + pageErrors.join(' | '));

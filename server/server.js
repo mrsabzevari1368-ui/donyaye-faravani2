@@ -1503,7 +1503,7 @@ app.put('/api/user/state', requireAuth, async (req, res) => {
 });
 
 
-async function settleAbundanceSession(client, userId, creditWallet = false) {
+async function settleAbundanceSession(client, userId, creditWallet = false, deferIncomplete = false) {
   await client.query('BEGIN');
   try {
     const sr = await client.query(
@@ -1535,6 +1535,9 @@ async function settleAbundanceSession(client, userId, creditWallet = false) {
       if (String(day.local_date).slice(0,10) >= today) break;
 
       if (BigInt(day.spent_amount) < BigInt(day.allocated_amount)) {
+        // Background settlement must leave an incomplete day open so queued offline
+        // purchases can sync before the next foreground status request decides failure.
+        if (deferIncomplete) break;
         await client.query(
           "UPDATE abundance_game_days SET status='failed',settled_at=NOW() WHERE id=$1",
           [day.id]
@@ -1606,7 +1609,7 @@ async function settleAllAbundanceGames() {
   const r = await pool.query("SELECT user_id FROM abundance_game_sessions WHERE status='active'");
   for (const row of r.rows) {
     const client = await pool.connect();
-    try { await settleAbundanceSession(client, row.user_id, true); }
+    try { await settleAbundanceSession(client, row.user_id, true, true); }
     catch (e) { console.error('Abundance settlement:', e.message); }
     finally { client.release(); }
   }
@@ -1805,6 +1808,9 @@ app.post('/api/abundance/spend', requireAuth, async (req,res) => {
   const description = String(req.body.description || 'هزینه روزانه').trim().slice(0,200);
   const localDate = req.body.localDate ? String(req.body.localDate).slice(0,10) : null;
   const idempotencyKey = req.body.idempotencyKey ? String(req.body.idempotencyKey).slice(0,100) : null;
+  const requestedSessionId = req.body.sessionId ? String(req.body.sessionId).slice(0,40) : null;
+  if (localDate && !/^\d{4}-\d{2}-\d{2}$/.test(localDate))
+    return res.status(400).json({error:'تاریخ هزینه آفلاین معتبر نیست.'});
   if (idempotencyKey && !/^[a-zA-Z0-9_-]{8,100}$/.test(idempotencyKey))
     return res.status(400).json({error:'شناسه هزینه آفلاین معتبر نیست.'});
   if (!/^[0-9]{1,30}$/.test(amount) || BigInt(amount)<=0n)
@@ -1812,7 +1818,10 @@ app.post('/api/abundance/spend', requireAuth, async (req,res) => {
 
   const client = await pool.connect();
   try {
-    await settleAbundanceSession(client,req.user.id,true);
+    const offlinePending = Boolean(idempotencyKey && localDate);
+    // Pending offline expenses must be written before settlement; otherwise a
+    // sleeping/restarted server could mark yesterday failed before the queue syncs.
+    if (!offlinePending) await settleAbundanceSession(client,req.user.id,true);
     await client.query('BEGIN');
     const sr = await client.query(
       "SELECT * FROM abundance_game_sessions WHERE user_id=$1 AND status='active' FOR UPDATE",
@@ -1823,10 +1832,30 @@ app.post('/api/abundance/spend', requireAuth, async (req,res) => {
       return res.status(409).json({error:'بازی فعالی وجود ندارد یا بازی پایان یافته است.'});
     }
     const game = sr.rows[0];
-    const dr = await client.query(
-      "SELECT * FROM abundance_game_days WHERE session_id=$1 AND day_number=$2 AND status='open' FOR UPDATE",
-      [game.id,game.current_day]
-    );
+    if (requestedSessionId && String(game.id) !== requestedSessionId) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({error:'هزینه آفلاین متعلق به بازی دیگری است و به بازی فعلی منتقل نشد.'});
+    }
+    if (idempotencyKey) {
+      const prior = await client.query(
+        "SELECT l.entry_type,l.amount::text,l.description,l.created_at,d.day_number,d.spent_amount::text,d.allocated_amount::text FROM abundance_game_ledger l JOIN abundance_game_days d ON d.id=l.day_id WHERE l.session_id=$1 AND l.idempotency_key=$2",
+        [game.id,'offline:'+idempotencyKey]
+      );
+      if (prior.rowCount) {
+        const p=prior.rows[0];
+        await client.query('COMMIT');
+        return res.json({ok:true,data:{currentDay:Number(p.day_number),spent:p.spent_amount,dailyBudget:p.allocated_amount,remaining:(BigInt(p.allocated_amount)-BigInt(p.spent_amount)).toString(),ledger:{entry_type:p.entry_type,amount:p.amount,description:p.description,created_at:p.created_at}},message:'هزینه قبلاً ثبت شده بود.'});
+      }
+    }
+    const dr = offlinePending
+      ? await client.query(
+          "SELECT * FROM abundance_game_days WHERE session_id=$1 AND local_date=$2 AND status='open' FOR UPDATE",
+          [game.id,localDate]
+        )
+      : await client.query(
+          "SELECT * FROM abundance_game_days WHERE session_id=$1 AND day_number=$2 AND status='open' FOR UPDATE",
+          [game.id,game.current_day]
+        );
     if (!dr.rowCount) {
       await client.query('ROLLBACK');
       return res.status(409).json({error:'بودجه روز جاری در دسترس نیست.'});
@@ -1841,17 +1870,6 @@ app.post('/api/abundance/spend', requireAuth, async (req,res) => {
     if (localDate && String(day.local_date).slice(0,10) !== localDate) {
       await client.query('ROLLBACK');
       return res.status(409).json({error:'تاریخ هزینه آفلاین با روز باز بازی یکسان نیست؛ هزینه محلی حفظ شده و خودکار به روز دیگری منتقل نمی‌شود.'});
-    }
-    if (idempotencyKey) {
-      const prior = await client.query(
-        "SELECT l.entry_type,l.amount::text,l.description,l.created_at,d.day_number,d.spent_amount::text,d.allocated_amount::text FROM abundance_game_ledger l JOIN abundance_game_days d ON d.id=l.day_id WHERE l.session_id=$1 AND l.idempotency_key=$2",
-        [game.id,'offline:'+idempotencyKey]
-      );
-      if (prior.rowCount) {
-        const p=prior.rows[0];
-        await client.query('COMMIT');
-        return res.json({ok:true,data:{currentDay:Number(p.day_number),spent:p.spent_amount,dailyBudget:p.allocated_amount,remaining:(BigInt(p.allocated_amount)-BigInt(p.spent_amount)).toString(),ledger:{entry_type:p.entry_type,amount:p.amount,description:p.description,created_at:p.created_at}},message:'هزینه قبلاً ثبت شده بود.'});
-      }
     }
     // A purchase description may be recorded only once per game day.
     // Normalize Persian/Arabic letter variants and repeated whitespace so
@@ -1895,7 +1913,7 @@ app.post('/api/abundance/spend', requireAuth, async (req,res) => {
     const remainingAfterSpend = (BigInt(dailyBudget)-BigInt(spent)).toString();
     await client.query('COMMIT');
     res.json({ok:true,data:{
-      currentDay:Number(game.current_day),spent,dailyBudget,remaining:remainingAfterSpend,
+      currentDay:Number(day.day_number),spent,dailyBudget,remaining:remainingAfterSpend,
       ledger:ledgerEntry.rows[0]
     },message:'هزینه ثبت شد.'});
   } catch(e) {
