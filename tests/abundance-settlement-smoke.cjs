@@ -181,6 +181,10 @@ async function run() {
   const spendRoute = serverSource.slice(spendRouteStart, spendRouteEnd > spendRouteStart ? spendRouteEnd : spendRouteStart + 9000);
   assert.ok(spendRoute.includes('const offlinePending = Boolean(idempotencyKey && localDate);'));
   assert.ok(spendRoute.includes('if (!offlinePending) await settleAbundanceSession(client,req.user.id,true);'));
+  const idempotencyIndex = spendRoute.indexOf('const prior = await client.query');
+  const dayLookupIndex = spendRoute.indexOf('const dr = offlinePending');
+  assert.ok(idempotencyIndex >= 0 && idempotencyIndex < dayLookupIndex,
+    'Offline retries must be idempotent even after their original day is closed');
   assert.ok(spendRoute.includes("local_date=$2 AND status='open'"));
   assert.ok(serverSource.includes('settleAbundanceSession(client, row.user_id, true, true)'),
     'The background scheduler must defer incomplete-day failure');
