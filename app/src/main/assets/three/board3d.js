@@ -372,7 +372,9 @@ function cityBuilding(x,z,w,d,h,color){
  }
 
  g.position.set(x,.27,z);
+ g.rotation.y=(Math.sin(x*1.7+z*.9)*.12);
  scene.add(g);
+ return g;
 }
 
 
@@ -427,6 +429,41 @@ function cityTree(x,z){
  scene.add(g);
 }
 
+function cityLamp(x,z,rotation=0){
+ const g=new THREE.Group();g.userData.decorative=true;
+ const bronze=mat(0x9c7437,.78,.24),glow=new THREE.MeshStandardMaterial({color:0xffe0a0,emissive:0xffbd58,emissiveIntensity:1.8,roughness:.22});
+ const base=new THREE.Mesh(new THREE.CylinderGeometry(.12,.16,.10,16),bronze);base.position.y=.08;g.add(base);
+ const post=new THREE.Mesh(new THREE.CylinderGeometry(.035,.05,.82,12),bronze);post.position.y=.52;g.add(post);
+ const arm=new THREE.Mesh(new THREE.BoxGeometry(.34,.045,.05),bronze);arm.position.set(.13,.91,0);g.add(arm);
+ const shade=new THREE.Mesh(new THREE.SphereGeometry(.13,16,12),glow);shade.scale.set(1,.58,1);shade.position.set(.28,.86,0);g.add(shade);
+ g.position.set(x,.28,z);g.rotation.y=rotation;scene.add(g);
+}
+function cityBench(x,z,rotation=0){
+ const g=new THREE.Group();g.userData.decorative=true;
+ const wood=mat(0x95623a,.18,.62),gold=mat(GOLD,.68,.3);
+ [-.23,.23].forEach(xp=>{const leg=new THREE.Mesh(new THREE.BoxGeometry(.045,.28,.05),gold);leg.position.set(xp,.14,0);g.add(leg);});
+ const seat=new THREE.Mesh(new THREE.BoxGeometry(.62,.07,.22),wood);seat.position.y=.31;g.add(seat);
+ const back=new THREE.Mesh(new THREE.BoxGeometry(.62,.24,.055),wood);back.position.set(0,.47,-.09);g.add(back);
+ g.position.set(x,.28,z);g.rotation.y=rotation;scene.add(g);
+}
+function cityFountain(){
+ const g=new THREE.Group();g.userData.decorative=true;
+ const stone=mat(0xe7d8b7,.24,.4),gold=mat(GOLD,.75,.2),water=new THREE.MeshStandardMaterial({color:0x5bc7bd,metalness:.48,roughness:.18,transparent:true,opacity:.9});
+ const base=new THREE.Mesh(new THREE.CylinderGeometry(.9,1.02,.18,40),gold);base.position.y=.10;g.add(base);
+ const bowl=new THREE.Mesh(new THREE.CylinderGeometry(.78,.68,.24,40),stone);bowl.position.y=.29;g.add(bowl);
+ const pool=new THREE.Mesh(new THREE.CylinderGeometry(.65,.65,.035,40),water);pool.position.y=.42;g.add(pool);
+ const jet=new THREE.Mesh(new THREE.CylinderGeometry(.055,.10,.55,16),water);jet.position.y=.69;g.add(jet);
+ const crown=new THREE.Mesh(new THREE.SphereGeometry(.14,20,16),gold);crown.position.y=.99;g.add(crown);
+ g.position.set(0,.27,0);scene.add(g);
+}
+function parkPatch(x,z,rotation=0){
+ const g=new THREE.Group();g.userData.decorative=true;
+ const lawn=new THREE.Mesh(new THREE.CylinderGeometry(.58,.58,.07,24),mat(0x238354,.02,.92));lawn.position.y=.04;g.add(lawn);
+ const rim=new THREE.Mesh(new THREE.TorusGeometry(.57,.035,8,32),mat(GOLD,.55,.35));rim.rotation.x=Math.PI/2;rim.position.y=.085;g.add(rim);
+ g.position.set(x,.28,z);g.rotation.y=rotation;scene.add(g);
+}
+
+
 function buildCity(){
   const road=mat(0x173d32,.12,.8);
   const line=mat(0xd9b45f,.55,.3);
@@ -452,26 +489,30 @@ function buildCity(){
     scene.add(light);
   });
 
+  // Irregular blocks and staggered building heights create a lived-in city skyline.
   const buildings=[
-    [-2.9,-2.75,.72,.68,1.25,0xe8dfc8],
-    [-1.85,-2.85,.62,.65,.88,0xc5d9c9],
-    [-.85,-2.85,.62,.68,1.48,0xe6d6ad],
-    [.85,-2.85,.62,.68,1.05,0xb7d3c5],
-    [1.85,-2.85,.62,.65,1.38,0xe4c98f],
-    [2.9,-2.75,.72,.68,.95,0xc8d7c7],
-    [-3,-1.55,.65,.7,.82,0xd7e3d6],
-    [3,-1.55,.65,.7,1.22,0xe9d9b8],
-    [-3,1.55,.65,.7,1.15,0xe8d8b5],
-    [3,1.55,.65,.7,.88,0xc2d9ca],
-    [-2.9,2.75,.72,.68,1.4,0xc5d9c9],
-    [-1.85,2.85,.62,.65,1.02,0xe6d6ad],
-    [-.85,2.85,.62,.68,1.3,0xd6e2d4],
-    [.85,2.85,.62,.68,.9,0xe5d2a7],
-    [1.85,2.85,.62,.65,1.45,0xc2d9ca],
-    [2.9,2.75,.72,.68,1.12,0xe8dfc8]
+    [-3.02,-2.55,.76,.72,1.34,0xe8dfc8],
+    [-1.88,-2.92,.68,.72,.92,0xc5d9c9],
+    [-.78,-2.55,.72,.68,1.62,0xe6d6ad],
+    [.72,-2.94,.66,.72,1.10,0xb7d3c5],
+    [1.86,-2.58,.74,.68,1.48,0xe4c98f],
+    [3.00,-2.35,.70,.74,1.02,0xc8d7c7],
+    [-3.12,-1.18,.70,.72,.94,0xd7e3d6],
+    [3.12,-1.12,.70,.72,1.34,0xe9d9b8],
+    [-3.12,1.12,.70,.72,1.25,0xe8d8b5],
+    [3.12,1.18,.70,.72,.96,0xc2d9ca],
+    [-3.00,2.38,.74,.72,1.48,0xc5d9c9],
+    [-1.86,2.86,.68,.72,1.08,0xe6d6ad],
+    [-.72,2.56,.72,.68,1.42,0xd6e2d4],
+    [.76,2.91,.68,.72,.98,0xe5d2a7],
+    [1.88,2.58,.74,.68,1.58,0xc2d9ca],
+    [3.02,2.36,.70,.72,1.20,0xe8dfc8]
   ];
   buildings.forEach(v=>cityBuilding(...v));
-  [[-2.25,-1.55],[2.25,-1.55],[-2.25,1.55],[2.25,1.55]].forEach(v=>cityTree(v[0],v[1]));
+  [[-2.35,-1.75],[2.35,-1.72],[-2.35,1.72],[2.35,1.75],[-.1,-3.55],[.15,3.55]].forEach(v=>cityTree(v[0],v[1]));
+  [[-3.62,-.15,0],[3.62,.15,Math.PI],[0,-3.65,Math.PI/2],[0,3.65,-Math.PI/2]].forEach(v=>cityLamp(...v));
+  cityBench(-1.65,-1.55,.45);cityBench(1.65,1.55,Math.PI+.45);
+  parkPatch(-1.72,1.65,.3);parkPatch(1.72,-1.65,-.3);
   [[-3.55,0],[3.55,0],[0,-3.55],[0,3.55]].forEach(v=>addPillar(v[0],v[1]));
 }
 
