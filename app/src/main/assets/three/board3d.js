@@ -1064,13 +1064,25 @@ cameraZoom=Math.max(.65,Math.min(2,cameraZoom+(e.deltaY<0?.12:-.12)));
  }
  let tx=0,tz=0,ty=.1,radius=20.5,height=17.5,zoom=cameraZoom;
 if(cameraMode==='smart'){
-const focus=activeToken==='bot'?bot:player;
+const focus=activeToken==='bot'?(bot||player):(player||bot);
+let targetSource='token';
 if(focus){
 tx=focus.position.x;
 tz=focus.position.z;
 ty=.38;
 radius=5.27;
 height=14.5;
+}else{
+const index=activeToken==='bot'?Number(lastGame&&lastGame.botPos||0):Number(lastGame&&lastGame.pos||0);
+const tile=tiles[index];
+if(tile){
+tx=tile.group.position.x;
+tz=tile.group.position.z;
+ty=.38;
+radius=5.27;
+height=14.5;
+targetSource='tile-fallback';
+}
 }
 zoom=1;
 }else if(cameraMode==='manual'){
@@ -1097,7 +1109,10 @@ camera.lookAt(cameraLook);
    const dz=camera.position.z-cameraLook.z;
    window.__faravana3DStatus.camera={
     distance:camera.position.distanceTo(cameraLook),
-    elevationDegrees:Math.atan2(dy,Math.hypot(dx,dz))*180/Math.PI
+    elevationDegrees:Math.atan2(dy,Math.hypot(dx,dz))*180/Math.PI,
+    playerReady:!!player,botReady:!!bot,
+    focusAvailable:!!(activeToken==='bot'?(bot||player):(player||bot)),
+    targetSource:targetSource||'overview'
    };
   }
   try{
