@@ -101,8 +101,11 @@ function textSprite(text,options={}){
   const sprite=new THREE.Sprite(new THREE.SpriteMaterial({
     map:texture,
     transparent:true,
+    depthTest:false,
     depthWrite:false
   }));
+  // Keep property labels visible above buildings and player tokens.
+  sprite.renderOrder=1000;
 
   sprite.scale.set(
     options.width||.98,
@@ -710,7 +713,8 @@ function buildBoard(){
   const tile=addBox(group,.88,.22,.88,0,0,0,mat(CREAM,.12,.48));
   const trim=addBox(group,.82,.055,.16,0,.13,-.31,mat(GOLD,.5,.3));
   const label=textSprite('',{width:.98,height:.49,fontSize:132,plaque:true});
-  label.position.set(0,.17,.07);group.add(label);
+  // Elevated billboard: always readable above the tile, houses and tokens.
+  label.position.set(0,1.28,.07);group.add(label);
   const route=routePoint(i);
   group.position.set(route.x,.31,route.z);
   group.rotation.y=route.angle+Math.PI/2;
@@ -1062,7 +1066,7 @@ tx=focus.position.x;
 tz=focus.position.z;
 ty=.38;
 radius=5.27;
-height=14.5;
+height=9.12;
 }
 zoom=1;
 }else if(cameraMode==='manual'){
