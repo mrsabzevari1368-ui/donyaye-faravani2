@@ -2989,7 +2989,10 @@ async function startAbundanceGame(){
   try{await loadAbundanceStatus();}catch(refreshError){console.warn('Abundance status refresh after start:',refreshError);}
  }catch(e){
   if(e.status===409){
-   try{await loadAbundanceStatus();}catch(refreshError){console.warn('Active abundance session refresh:',refreshError);}
+   try{
+    const pendingSynced=await flushAbundancePending();
+    if(pendingSynced!==false)await loadAbundanceStatus();
+   }catch(refreshError){console.warn('Active abundance session refresh:',refreshError);}
    toast('برای این حساب بازی فعالی وجود دارد؛ وضعیت همان بازی را بررسی کنید.');
   }else{
    toast(e.message||'شروع بازی انجام نشد.');
