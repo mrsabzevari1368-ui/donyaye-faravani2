@@ -24,7 +24,8 @@ jobs:
       - name: Checkout tested source
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          # Build the current main commit, including the release version bump.
+          ref: ${{ github.sha }}
 
       - name: Set up Java 17
         uses: actions/setup-java@v4
@@ -70,6 +71,6 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: DonyaeFaravani-v5.5.3-release-apk
+          name: Faravana-1.11.1-release-apk
           path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
