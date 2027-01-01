@@ -125,6 +125,23 @@ const root = path.resolve(__dirname, '..');
     }
     result.gameplay = gameplay;
 
+
+    await page.screenshot({ path: path.join(root, 'monopoly3d-smoke.png'), fullPage: true });
+    let distinctPixelSamples = 0;
+    if (result.canvas) {
+      const shot = await page.locator('#monopoly #board3dCanvas').screenshot();
+      const png = PNG.sync.read(shot);
+      const samples = [];
+      for (const y of [0.2, 0.4, 0.6, 0.8]) {
+        for (const x of [0.2, 0.4, 0.6, 0.8]) {
+          const i = (Math.floor(png.height * y) * png.width + Math.floor(png.width * x)) * 4;
+          samples.push([png.data[i], png.data[i + 1], png.data[i + 2]].join(','));
+        }
+      }
+      distinctPixelSamples = new Set(samples).size;
+    }
+    result.distinctPixelSamples = distinctPixelSamples;
+
     const fallback = await page.evaluate(async () => {
       const canvas = document.querySelector('#monopoly #board3dCanvas');
       const board = document.querySelector('#monopoly #board');
@@ -155,22 +172,6 @@ const root = path.resolve(__dirname, '..');
       throw new Error('INTERACTIVE 2D FALLBACK TEST FAILED: ' + JSON.stringify(fallback));
     }
     result.fallback = fallback;
-
-    await page.screenshot({ path: path.join(root, 'monopoly3d-smoke.png'), fullPage: true });
-    let distinctPixelSamples = 0;
-    if (result.canvas) {
-      const shot = await page.locator('#monopoly #board3dCanvas').screenshot();
-      const png = PNG.sync.read(shot);
-      const samples = [];
-      for (const y of [0.2, 0.4, 0.6, 0.8]) {
-        for (const x of [0.2, 0.4, 0.6, 0.8]) {
-          const i = (Math.floor(png.height * y) * png.width + Math.floor(png.width * x)) * 4;
-          samples.push([png.data[i], png.data[i + 1], png.data[i + 2]].join(','));
-        }
-      }
-      distinctPixelSamples = new Set(samples).size;
-    }
-    result.distinctPixelSamples = distinctPixelSamples;
 
     if (!opened.pageActive || !opened.stageExists || !opened.boardExists || !opened.threeLoaded ||
         !result.pageActive || !result.stageExists || !result.active || !result.canvas ||
