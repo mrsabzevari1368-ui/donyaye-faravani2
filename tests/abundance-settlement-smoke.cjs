@@ -89,7 +89,8 @@ function makeClient({ today, session, days, ledger, walletCredits = [] }) {
         return { rows: [{ id: day.id }], rowCount: 1 };
       }
       if (q.startsWith('insert into abundance_game_ledger')) {
-        const [userId, sessionId, dayId, entryType, amount, key, description] = values;
+        const [userId, sessionId, dayId, amount, key, description] = values;
+        const entryType = 'daily_credit';
         const exists = state.ledger.some(item =>
           String(item.session_id) === String(sessionId) && item.idempotency_key === key
         );
