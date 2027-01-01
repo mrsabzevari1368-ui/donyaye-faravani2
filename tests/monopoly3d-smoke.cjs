@@ -74,10 +74,17 @@ const root = path.resolve(__dirname, '..');
       };
       window.newGame();
       window.g().turn = 'me';
-      document.querySelector('#rollBtn').click();
-      await new Promise(resolve => setTimeout(resolve, 950));
+      const startPosition = window.g().pos;
+      const rollButton = document.querySelector('#rollBtn');
+      if (!rollButton || rollButton.disabled) throw new Error('Dice button is not enabled at the start of the player turn.');
+      rollButton.click();
+      await new Promise(resolve => setTimeout(resolve, 850));
       return {
         purchase,
+        startPosition,
+        movedPosition: window.g().pos,
+        turnAfterRoll: window.g().turn,
+        rollButtonDisabled: document.querySelector('#rollBtn')?.disabled,
         lastRoll: window.g().lastRoll || null,
         dice: window.__faravana3DStatus?.dice || null
       };
